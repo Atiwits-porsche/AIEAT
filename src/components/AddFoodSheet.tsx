@@ -10,6 +10,7 @@ import { MEAL_TIME } from '../lib/quality'
 import { todayStr } from '../lib/date'
 import { MALA_DEFAULT, malaParse, type MalaInput } from '../lib/mala'
 import MalaCalc from './MalaCalc'
+import QtyInput from './QtyInput'
 
 const nowHM = () => {
   const d = new Date()
@@ -32,7 +33,7 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
 }) {
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState<Pick | null>(null)
-  const [qty, setQty] = useState(1)
+  const [qty, setQty] = useState<number | null>(1)
   const [time, setTime] = useState(() => (date === todayStr() ? nowHM() : MEAL_TIME[meal]))
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -121,7 +122,7 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
   const showMala = /หมาลา|มาลา|mala/.test(norm(q))
 
   async function add() {
-    if (!picked || qty <= 0) return
+    if (!picked || !qty) return
     await db.entries.add({
       date,
       meal,
@@ -159,7 +160,7 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
               onSaved={(v) => { setPicked({ ...picked, ...v, edited: !!builtinExact(picked.name, picked.unit) }); setEditing(false) }} />
           </div>
         ) : picked ? (
-          <QtyPanel picked={picked} qty={qty} setQty={setQty} time={time} setTime={setTime} onBack={() => setPicked(null)} onAdd={add} onEdit={() => setEditing(true)}
+          <QtyPanel key={keyOf(picked)} picked={picked} qty={qty} setQty={setQty} time={time} setTime={setTime} onBack={() => setPicked(null)} onAdd={add} onEdit={() => setEditing(true)}
             onMala={picked.name.startsWith('หม่าล่าตัก') ? () => { setMala(malaParse(picked.name) ?? MALA_DEFAULT); setPicked(null) } : undefined} />
         ) : creating ? (
           <CreateFood
@@ -246,10 +247,9 @@ function List({ items, onPick }: { items: Pick[]; onPick: (p: Pick) => void }) {
 }
 
 function QtyPanel({ picked, qty, setQty, time, setTime, onBack, onAdd, onEdit, onMala }: {
-  picked: Pick; qty: number; setQty: (n: number) => void; time: string; setTime: (t: string) => void; onBack: () => void; onAdd: () => void; onEdit: () => void
+  picked: Pick; qty: number | null; setQty: (n: number | null) => void; time: string; setTime: (t: string) => void; onBack: () => void; onAdd: () => void; onEdit: () => void
   onMala?: () => void
 }) {
-  const step = (d: number) => setQty(Math.max(0.5, Math.round((qty + d) * 2) / 2))
   return (
     <div className="p-4">
       <button onClick={onBack} className="text-sm text-slate-500">‹ กลับ</button>
@@ -269,22 +269,8 @@ function QtyPanel({ picked, qty, setQty, time, setTime, onBack, onAdd, onEdit, o
         </button>
       )}
 
-      <div className="mt-4 flex items-center justify-center gap-4">
-        <button onClick={() => step(-0.5)} className="h-12 w-12 rounded-full border border-slate-300 text-2xl">−</button>
-        <div className="min-w-24 text-center">
-          <div className="text-3xl font-bold">{qty}</div>
-          <div className="text-sm text-slate-500">{picked.unit}</div>
-        </div>
-        <button onClick={() => step(0.5)} className="h-12 w-12 rounded-full border border-slate-300 text-2xl">+</button>
-      </div>
-      <div className="mt-3 flex justify-center gap-2">
-        {[0.5, 1, 1.5, 2].map((n) => (
-          <button
-            key={n}
-            onClick={() => setQty(n)}
-            className={`rounded-full border px-3 py-1 text-sm ${qty === n ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-600'}`}
-          >{n}</button>
-        ))}
+      <div className="mt-4">
+        <QtyInput value={qty} onChange={setQty} unit={picked.unit} />
       </div>
 
       {picked.n ? (
@@ -292,7 +278,7 @@ function QtyPanel({ picked, qty, setQty, time, setTime, onBack, onAdd, onEdit, o
           {NUT_KEYS.map((k) => (
             <div key={k}>
               <div className="text-[10px] text-slate-500">{NUT[k].icon} {NUT[k].label}</div>
-              <div className="text-sm font-semibold">{fmtN(k, scaleN(picked.n!, qty)[k])}</div>
+              <div className="text-sm font-semibold">{fmtN(k, scaleN(picked.n!, qty ?? 0)[k])}</div>
               <div className="text-[10px] text-slate-400">{NUT[k].unit}</div>
             </div>
           ))}
@@ -307,8 +293,8 @@ function QtyPanel({ picked, qty, setQty, time, setTime, onBack, onAdd, onEdit, o
           className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-base" aria-label="เวลาที่กิน" />
       </label>
 
-      <button onClick={onAdd} className="mt-4 w-full rounded-xl bg-emerald-600 py-3 font-semibold text-white">
-        เพิ่ม · {fmtInt(picked.kcal * qty)} kcal
+      <button onClick={onAdd} disabled={!qty} className="mt-4 w-full rounded-xl bg-emerald-600 py-3 font-semibold text-white disabled:bg-slate-300">
+        เพิ่ม · {fmtInt(picked.kcal * (qty ?? 0))} kcal
       </button>
     </div>
   )

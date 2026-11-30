@@ -6,6 +6,7 @@ import { entryTime } from '../lib/quality'
 import AddFoodSheet, { type PickedFood } from './AddFoodSheet'
 import FoodEditor from './FoodEditor'
 import MalaCalc from './MalaCalc'
+import QtyInput from './QtyInput'
 import { malaParse } from '../lib/mala'
 
 interface Draft {
@@ -36,7 +37,6 @@ export default function EditEntrySheet({ entry: e, custom, onClose }: { entry: M
   const qty = Number(d.qty)
   const qtyOk = d.qty !== '' && qty > 0 && qty <= 50
   const valid = qtyOk && /^\d{4}-\d{2}-\d{2}$/.test(d.date)
-  const step = (x: number) => setD({ ...d, qty: String(Math.max(0.5, Math.round(((qtyOk ? qty : 1) + x) * 2) / 2)) })
 
   async function save() {
     if (!valid) return
@@ -117,19 +117,8 @@ export default function EditEntrySheet({ entry: e, custom, onClose }: { entry: M
               </div>
 
               <div>
-                <div className="mb-1 text-sm font-medium text-slate-700">จำนวน ({d.unit})</div>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => step(-0.5)} className="h-10 w-10 shrink-0 rounded-full border border-slate-300 text-xl" aria-label="ลดจำนวน">−</button>
-                  <input type="number" inputMode="decimal" min="0" step="any" value={d.qty} aria-label="จำนวน"
-                    onChange={(ev) => setD({ ...d, qty: ev.target.value })}
-                    className={`w-full min-w-0 rounded-xl border px-3 py-2 text-center text-lg font-semibold outline-none ${qtyOk ? 'border-slate-300 focus:border-emerald-500' : 'border-red-400'}`} />
-                  <button onClick={() => step(0.5)} className="h-10 w-10 shrink-0 rounded-full border border-slate-300 text-xl" aria-label="เพิ่มจำนวน">+</button>
-                </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {[0.25, 0.5, 1, 1.5, 2].map((x) => (
-                    <button key={x} onClick={() => setD({ ...d, qty: String(x) })} className={chip(qty === x)}>{x}</button>
-                  ))}
-                </div>
+                <div className="mb-1 text-sm font-medium text-slate-700">จำนวน</div>
+                <QtyInput value={qtyOk ? qty : null} onChange={(x) => setD({ ...d, qty: x === null ? '' : String(x) })} unit={d.unit} size="md" />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
