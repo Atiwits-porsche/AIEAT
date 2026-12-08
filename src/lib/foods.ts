@@ -88,19 +88,26 @@ type Row = [string, number, string, number, number, number, number]
 const f = (cat: FoodCategory, list: Row[], k?: string): Food[] =>
   list.map(([name, kcal, unit, protein, fat, sugar, sodium]) => ({ name, kcal, unit, cat, k, n: { protein, fat, sugar, sodium } }))
 
-/** มัทฉะสำเร็จรูปให้กดได้เลยจากผลค้นหา: (มัทฉะลาเต้ × นมสด/นมโอ๊ต/นมอัลมอนด์ + เพียวมัทฉะ) × ความหวาน 0–120% แก้ว M
+/** มัทฉะ/กาแฟสำเร็จรูปให้กดได้เลยจากผลค้นหา: เมนู × นม × ความหวาน 0–120% แก้ว M
  *  ชื่อเป็นรูปแบบเดียวกับตัวเลือกเครื่องดื่ม จึงกด "เปลี่ยนนม / ความหวาน / ขนาด" ต่อได้ */
-function matchaRows(): Food[] {
+function cafeRows(): Food[] {
+  const MATCHA = 'มัทฉะ matcha ชาเขียว'
+  const COFFEE = 'กาแฟ coffee'
   const combos: { base: string; milk: string; k: string }[] = [
-    { base: 'matcha', milk: 'whole', k: 'มัทฉะนม มัทฉะนมสด มัทฉะลาเต้ matcha latte milk ชาเขียวนม' },
-    { base: 'matcha', milk: 'oat', k: 'มัทฉะนมโอ๊ต มัทฉะโอ๊ต matcha oat milk oatmilk นมโอ๊ต ชาเขียวนมโอ๊ต' },
-    { base: 'matcha', milk: 'almond', k: 'มัทฉะนมอัลมอนด์ มัทฉะนมอัลมอน มัทฉะอัลมอนด์ matcha almond milk อัลมอน ชาเขียวนมอัลมอนด์' },
-    { base: 'pure', milk: 'whole', k: 'เพียวมัทฉะ มัทฉะเพียว มัทฉะน้ำ pure matcha ไม่ใส่นม' },
+    { base: 'matcha', milk: 'whole', k: `${MATCHA} มัทฉะนม มัทฉะนมสด มัทฉะลาเต้ matcha latte milk ชาเขียวนม` },
+    { base: 'matcha', milk: 'oat', k: `${MATCHA} มัทฉะนมโอ๊ต มัทฉะโอ๊ต matcha oat milk oatmilk นมโอ๊ต ชาเขียวนมโอ๊ต` },
+    { base: 'matcha', milk: 'almond', k: `${MATCHA} มัทฉะนมอัลมอนด์ มัทฉะนมอัลมอน มัทฉะอัลมอนด์ matcha almond milk อัลมอน ชาเขียวนมอัลมอนด์` },
+    { base: 'pure', milk: 'whole', k: `${MATCHA} เพียวมัทฉะ มัทฉะเพียว มัทฉะน้ำ pure matcha ไม่ใส่นม` },
+    { base: 'latte', milk: 'whole', k: `${COFFEE} ลาเต้นม ลาเต้นมสด กาแฟนม กาแฟนมสด latte milk` },
+    { base: 'latte', milk: 'oat', k: `${COFFEE} ลาเต้นมโอ๊ต ลาเต้โอ๊ต กาแฟนมโอ๊ต oat latte oatmilk นมโอ๊ต` },
+    { base: 'latte', milk: 'almond', k: `${COFFEE} ลาเต้นมอัลมอนด์ ลาเต้อัลมอน กาแฟนมอัลมอนด์ กาแฟนมอัลมอน almond latte อัลมอน` },
+    { base: 'americano', milk: 'whole', k: `${COFFEE} กาแฟดำ americano อเมริกาโน่เย็น ไม่ใส่นม` },
+    { base: 'esyen', milk: 'condensed', k: `${COFFEE} เอสเย็น เอสเปรสโซ่เย็น espresso กาแฟเย็น` },
   ]
   return combos.flatMap((c) => DRINK_SWEET.map((sweet) => {
     const i = { base: c.base, milk: c.milk, sweet, size: 'M', tops: [] }
     const r = drinkCalc(i)
-    return { name: drinkName(i), kcal: r.kcal, unit: 'แก้ว', cat: 'กาแฟ/ชา/นม' as const, n: r.n, k: `${c.k} มัทฉะ matcha ชาเขียว หวาน${sweet} หวาน ${sweet}%${sweet === 0 ? ' ไม่หวาน' : sweet <= 50 ? ' หวานน้อย' : ''}` }
+    return { name: drinkName(i), kcal: r.kcal, unit: 'แก้ว', cat: 'กาแฟ/ชา/นม' as const, n: r.n, k: `${c.k} หวาน${sweet} หวาน ${sweet}%${sweet === 0 ? ' ไม่หวาน' : sweet <= 50 ? ' หวานน้อย' : ''}` }
   }))
 }
 
@@ -957,7 +964,7 @@ export const FOODS: Food[] = [
     ['ผงมัทฉะ (1 ช้อนชา ~2g)', 7, 'ช้อนชา', 0.6, 0.1, 0, 1],
     ['น้ำเชื่อม/ไซรัป (1 ปั๊ม ~10ml)', 35, 'ปั๊ม', 0, 0, 9, 0],
   ], 'matcha มัทฉะ มัจฉะ ชาเขียว green tea เพียว pure คาเฟ่ cafe'),
-  ...matchaRows(),
+  ...cafeRows(),
   ...f('กาแฟ/ชา/นม', [
     ['นมสด (แก้ว 250ml)', 155, 'แก้ว', 8, 8.5, 0, 110],
     ['นมขาดมันเนย', 80, 'กล่อง (225ml)', 8, 0.3, 0, 120],

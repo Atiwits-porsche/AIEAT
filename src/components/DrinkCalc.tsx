@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { fmtInt } from '../lib/calc'
 import { NUT, NUT_KEYS, fmtN, type Nutrients } from '../lib/nutrition'
-import { DRINK_BASES, DRINK_DEFAULT, DRINK_MILKS, DRINK_SIZES, DRINK_SWEET, drinkBase, drinkCalc, drinkName, drinkTops, SUGAR_100, type DrinkInput } from '../lib/drink'
+import { DRINK_BASES, DRINK_DEFAULT, DRINK_GROUPS, drinkSwitch, DRINK_MILKS, DRINK_SIZES, DRINK_SWEET, drinkBase, drinkCalc, drinkName, drinkTops, SUGAR_100, type DrinkInput } from '../lib/drink'
 
 const chip = (on: boolean) =>
   `rounded-full border px-3 py-1 text-sm ${on ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-600'}`
@@ -33,12 +33,16 @@ export default function DrinkCalc({ initial, time, setTime, submitLabel, onBack,
         <div className="text-xs text-slate-500">เลือกเมนู นม ความหวาน ขนาดแก้ว แล้วแอปคิดแคลให้ (เย็น ใส่น้ำแข็ง)</div>
       </div>
 
-      <Row label="เมนู">
-        {DRINK_BASES.map((x) => (
-          <button key={x.key} onClick={() => setV({ ...v, base: x.key, tops: v.tops.filter((t) => t !== 'shot' || !!x.extraShot) })}
-            className={chip(v.base === x.key)} aria-pressed={v.base === x.key}>{x.label}</button>
+      <div className="space-y-2">
+        {DRINK_GROUPS.map((g) => (
+          <Row key={g.key} label={g.label}>
+            {DRINK_BASES.filter((x) => x.group === g.key).map((x) => (
+              <button key={x.key} onClick={() => setV(drinkSwitch(v, x.key))}
+                className={chip(v.base === x.key)} aria-pressed={v.base === x.key}>{x.label}</button>
+            ))}
+          </Row>
         ))}
-      </Row>
+      </div>
 
       {b.milk ? (
         <Row label="🥛 นม">

@@ -10,7 +10,7 @@ import { MEAL_TIME } from '../lib/quality'
 import { todayStr } from '../lib/date'
 import { MALA_DEFAULT, malaParse, type MalaInput } from '../lib/mala'
 import MalaCalc from './MalaCalc'
-import { DRINK_DEFAULT, DRINK_QUERY, drinkParse, type DrinkInput } from '../lib/drink'
+import { DRINK_DEFAULT, DRINK_QUERY, drinkParse, drinkSwitch, type DrinkInput } from '../lib/drink'
 import DrinkCalc from './DrinkCalc'
 import QtyInput from './QtyInput'
 
@@ -29,12 +29,18 @@ const norm = (s: string) => normExact(s).replace(/[\u0E47-\u0E4E]/g, '')
 
 /** เปิดตัวเลือกเครื่องดื่มโดยเดาเมนูจากคำค้น เช่น "โฮจิฉะ" → โฮจิฉะลาเต้, "เพียวมัทฉะ" → เพียวมัทฉะ */
 function drinkFromQuery(nq: string): DrinkInput {
-  const base = /เพียว|pure/.test(nq) ? 'pure' : /มะพราว|coconut/.test(nq) ? 'coco' : /สม|orange|ยูซุ|yuzu/.test(nq) && /มัทฉะ|มัจฉะ|matcha/.test(nq) ? 'orange'
-    : /โฮจิ|hojicha/.test(nq) ? 'hojicha' : /อเมริกาโน|americano/.test(nq) ? 'americano' : /โกโก|cocoa/.test(nq) ? 'cocoa'
-    : /ชาไทย|ชาเย็น|ชานม|thaitea/.test(nq) ? 'thaitea' : /มัทฉะ|มัจฉะ|matcha|ชาเขียว/.test(nq) ? 'matcha' : /ลาเต|latte|กาแฟ|coffee/.test(nq) ? 'latte' : 'matcha'
+  const matcha = /มัทฉะ|มัจฉะ|matcha|ชาเขียว/.test(nq)
+  const coffee = /กาแฟ|coffee|อเมริกาโน|americano|เอส|espresso/.test(nq)
+  const base = /คาปู|cappuccino/.test(nq) ? 'cappuccino' : /แฟลตไวท|flatwhite/.test(nq) ? 'flatwhite' : /เดอรตี|dirty/.test(nq) ? 'dirty'
+    : /มอคคา|mocha/.test(nq) ? 'mocha' : /คาราเมล|caramel/.test(nq) ? 'caramel' : /เอสเยน/.test(nq) ? 'esyen' : /โบราณ/.test(nq) ? 'boran'
+    : /โคลดบรู|coldbrew/.test(nq) ? 'coldbrew'
+    : /มะพราว|coconut/.test(nq) && !/นมมะพราว|coconutmilk/.test(nq) ? (coffee ? 'cococoffee' : 'coco') : /สม|orange|ยูซุ|yuzu/.test(nq) && (matcha || coffee) ? (coffee ? 'orangecoffee' : 'orange')
+    : /เพียว|pure/.test(nq) ? 'pure' : /โฮจิ|hojicha/.test(nq) ? 'hojicha' : /อเมริกาโน|americano|กาแฟดำ/.test(nq) ? 'americano' : /โกโก|cocoa/.test(nq) ? 'cocoa'
+    : /ชาไทย|ชาเย็น|ชานม|thaitea/.test(nq) ? 'thaitea' : matcha ? 'matcha' : /ลาเต|latte|กาแฟ|coffee|เอสเปรส|espresso/.test(nq) ? 'latte' : 'matcha'
+  const d = drinkSwitch(DRINK_DEFAULT, base)
   const milk = /โอ๊ต|โอต|oat/.test(nq) ? 'oat' : /อัลมอน|almond/.test(nq) ? 'almond' : /ถั่วเหลือง|soy/.test(nq) ? 'soy' : /พรอง|lowfat/.test(nq) ? 'lowfat'
-    : base === 'thaitea' ? 'condensed' : DRINK_DEFAULT.milk
-  return { ...DRINK_DEFAULT, base, milk }
+    : /ขาดมัน|skim/.test(nq) ? 'skim' : /นมมะพราว/.test(nq) ? 'coconut' : d.milk
+  return { ...d, milk }
 }
 
 export interface PickedFood { name: string; unit: string; kcal: number; n?: Nutrients }
@@ -210,7 +216,7 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
               {showDrink && (
                 <button onClick={() => setDrink(drinkFromQuery(norm(q)))} className="mt-3 w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-left">
                   <span className="block text-sm font-semibold text-emerald-800">🍵 สั่งแบบคาเฟ่: เลือกนม + ความหวาน</span>
-                  <span className="block text-xs text-emerald-700">มัทฉะ/เพียวมัทฉะ/โฮจิฉะ/ลาเต้ · นมสด นมโอ๊ต นมอัลมอนด์ ฯลฯ · หวาน 0–120%</span>
+                  <span className="block text-xs text-emerald-700">มัทฉะ โฮจิฉะ ลาเต้ คาปูชิโน่ มอคค่า เอสเย็น ฯลฯ · นมสด นมโอ๊ต นมอัลมอนด์ · หวาน 0–120%</span>
                 </button>
               )}
               {loading ? null : q ? (
