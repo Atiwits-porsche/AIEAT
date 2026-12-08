@@ -8,6 +8,8 @@ import FoodEditor from './FoodEditor'
 import MalaCalc from './MalaCalc'
 import QtyInput from './QtyInput'
 import { malaParse } from '../lib/mala'
+import DrinkCalc from './DrinkCalc'
+import { drinkParse } from '../lib/drink'
 
 interface Draft {
   name: string
@@ -32,8 +34,9 @@ export default function EditEntrySheet({ entry: e, custom, onClose }: { entry: M
     time: e.time ?? entryTime(e) ?? '',
     date: e.date,
   }))
-  const [mode, setMode] = useState<'form' | 'pick' | 'values' | 'mala'>('form')
+  const [mode, setMode] = useState<'form' | 'pick' | 'values' | 'mala' | 'drink'>('form')
   const malaPrev = malaParse(d.name)
+  const drinkPrev = drinkParse(d.name)
   const qty = Number(d.qty)
   const qtyOk = d.qty !== '' && qty > 0 && qty <= 50
   const valid = qtyOk && /^\d{4}-\d{2}-\d{2}$/.test(d.date)
@@ -75,6 +78,9 @@ export default function EditEntrySheet({ entry: e, custom, onClose }: { entry: M
         {mode === 'mala' ? (
           <MalaCalc initial={malaPrev} submitLabel="ใช้ค่านี้" onBack={() => setMode('form')}
             onSubmit={(v) => { setD({ ...d, name: v.name, unit: 'ชาม', kcalPerUnit: v.kcal, n: v.n }); setMode('form') }} />
+        ) : mode === 'drink' ? (
+          <DrinkCalc initial={drinkPrev} submitLabel="ใช้ค่านี้" onBack={() => setMode('form')}
+            onSubmit={(v) => { setD({ ...d, name: v.name, unit: 'แก้ว', kcalPerUnit: v.kcal, n: v.n }); setMode('form') }} />
         ) : mode === 'values' ? (
           <FoodEditor name={d.name} unit={d.unit} kcal={d.kcalPerUnit} n={d.n}
             onCancel={() => setMode('form')}
@@ -101,6 +107,11 @@ export default function EditEntrySheet({ entry: e, custom, onClose }: { entry: M
                 {d.name.startsWith('หม่าล่าตัก') && (
                   <button onClick={() => setMode('mala')} className="mt-2 w-full rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-xs font-medium text-emerald-800">
                     🧮 คำนวณใหม่จากน้ำหนัก + สัดส่วน
+                  </button>
+                )}
+                {drinkPrev && (
+                  <button onClick={() => setMode('drink')} className="mt-2 w-full rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-xs font-medium text-emerald-800">
+                    🍵 เปลี่ยนนม / ความหวาน / ขนาด
                   </button>
                 )}
               </div>

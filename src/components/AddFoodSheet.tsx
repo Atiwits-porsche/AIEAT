@@ -10,6 +10,8 @@ import { MEAL_TIME } from '../lib/quality'
 import { todayStr } from '../lib/date'
 import { MALA_DEFAULT, malaParse, type MalaInput } from '../lib/mala'
 import MalaCalc from './MalaCalc'
+import { DRINK_DEFAULT, DRINK_QUERY, drinkParse, type DrinkInput } from '../lib/drink'
+import DrinkCalc from './DrinkCalc'
 import QtyInput from './QtyInput'
 
 const nowHM = () => {
@@ -25,6 +27,16 @@ const keyOf = (p: Pick) => `${p.name}|${p.unit}|${p.kcal}`
 const normExact = (s: string) => s.toLowerCase().replace(/\s+/g, '').replace(/กระเพรา/g, 'กะเพรา')
 const norm = (s: string) => normExact(s).replace(/[\u0E47-\u0E4E]/g, '')
 
+/** เปิดตัวเลือกเครื่องดื่มโดยเดาเมนูจากคำค้น เช่น "โฮจิฉะ" → โฮจิฉะลาเต้, "เพียวมัทฉะ" → เพียวมัทฉะ */
+function drinkFromQuery(nq: string): DrinkInput {
+  const base = /เพียว|pure/.test(nq) ? 'pure' : /มะพราว|coconut/.test(nq) ? 'coco' : /สม|orange|ยูซุ|yuzu/.test(nq) && /มัทฉะ|มัจฉะ|matcha/.test(nq) ? 'orange'
+    : /โฮจิ|hojicha/.test(nq) ? 'hojicha' : /อเมริกาโน|americano/.test(nq) ? 'americano' : /โกโก|cocoa/.test(nq) ? 'cocoa'
+    : /ชาไทย|ชาเย็น|ชานม|thaitea/.test(nq) ? 'thaitea' : /มัทฉะ|มัจฉะ|matcha|ชาเขียว/.test(nq) ? 'matcha' : /ลาเต|latte|กาแฟ|coffee/.test(nq) ? 'latte' : 'matcha'
+  const milk = /โอ๊ต|โอต|oat/.test(nq) ? 'oat' : /อัลมอน|almond/.test(nq) ? 'almond' : /ถั่วเหลือง|soy/.test(nq) ? 'soy' : /พรอง|lowfat/.test(nq) ? 'lowfat'
+    : base === 'thaitea' ? 'condensed' : DRINK_DEFAULT.milk
+  return { ...DRINK_DEFAULT, base, milk }
+}
+
 export interface PickedFood { name: string; unit: string; kcal: number; n?: Nutrients }
 
 /** onPick = โหมดเลือกเมนูอย่างเดียว (ใช้ตอนเปลี่ยนเมนูของรายการที่บันทึกไว้) */
@@ -38,6 +50,7 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState(false)
   const [mala, setMala] = useState<MalaInput | null>(null)
+  const [drink, setDrink] = useState<DrinkInput | null>(null)
 
   const customQ = useLiveQuery(() => db.customFoods.toArray(), [])
   const custom = useMemo(() => customQ ?? [], [customQ])
@@ -110,16 +123,17 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
     setQty(1)
   }
 
-  async function addMala(v: { name: string; kcal: number; n: Nutrients }) {
+  async function addCalc(v: { name: string; kcal: number; n: Nutrients }, unit: string) {
     if (onPick) {
-      onPick({ name: v.name, unit: 'ชาม', kcal: v.kcal, n: v.n })
+      onPick({ name: v.name, unit, kcal: v.kcal, n: v.n })
       onClose()
       return
     }
-    await db.entries.add({ date, meal, name: v.name, unit: 'ชาม', kcalPerUnit: v.kcal, n: v.n, qty: 1, createdAt: Date.now(), ...(time ? { time } : {}) })
+    await db.entries.add({ date, meal, name: v.name, unit, kcalPerUnit: v.kcal, n: v.n, qty: 1, createdAt: Date.now(), ...(time ? { time } : {}) })
     onClose()
   }
   const showMala = /หมาลา|มาลา|mala/.test(norm(q))
+  const showDrink = DRINK_QUERY.test(norm(q))
 
   async function add() {
     if (!picked || !qty) return
@@ -152,7 +166,10 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
 
         {mala ? (
           <MalaCalc initial={mala} time={onPick ? undefined : time} setTime={onPick ? undefined : setTime}
-            submitLabel={onPick ? 'ใช้ค่านี้' : 'เพิ่ม'} onBack={() => setMala(null)} onSubmit={addMala} />
+            submitLabel={onPick ? 'ใช้ค่านี้' : 'เพิ่ม'} onBack={() => setMala(null)} onSubmit={(v) => addCalc(v, 'ชาม')} />
+        ) : drink ? (
+          <DrinkCalc initial={drink} time={onPick ? undefined : time} setTime={onPick ? undefined : setTime}
+            submitLabel={onPick ? 'ใช้ค่านี้' : 'เพิ่ม'} onBack={() => setDrink(null)} onSubmit={(v) => addCalc(v, 'แก้ว')} />
         ) : picked && editing ? (
           <div className="overflow-y-auto">
             <FoodEditor name={picked.name} unit={picked.unit} kcal={picked.kcal} n={picked.n}
@@ -161,7 +178,8 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
           </div>
         ) : picked ? (
           <QtyPanel key={keyOf(picked)} picked={picked} qty={qty} setQty={setQty} time={time} setTime={setTime} onBack={() => setPicked(null)} onAdd={add} onEdit={() => setEditing(true)}
-            onMala={picked.name.startsWith('หม่าล่าตัก') ? () => { setMala(malaParse(picked.name) ?? MALA_DEFAULT); setPicked(null) } : undefined} />
+            onMala={picked.name.startsWith('หม่าล่าตัก') ? () => { setMala(malaParse(picked.name) ?? MALA_DEFAULT); setPicked(null) } : undefined}
+            onDrink={drinkParse(picked.name) ? () => { setDrink(drinkParse(picked.name)!); setPicked(null) } : undefined} />
         ) : creating ? (
           <CreateFood
             initialName={q}
@@ -187,6 +205,12 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
                 <button onClick={() => setMala(MALA_DEFAULT)} className="mt-3 w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-left">
                   <span className="block text-sm font-semibold text-emerald-800">🧮 หม่าล่าตัก: คำนวณจากน้ำหนัก</span>
                   <span className="block text-xs text-emerald-700">ใส่กี่ขีด/กี่กรัม + สัดส่วนเนื้อ ผัก แป้ง แล้วแอปคิดแคลให้</span>
+                </button>
+              )}
+              {showDrink && (
+                <button onClick={() => setDrink(drinkFromQuery(norm(q)))} className="mt-3 w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-left">
+                  <span className="block text-sm font-semibold text-emerald-800">🍵 สั่งแบบคาเฟ่: เลือกนม + ความหวาน</span>
+                  <span className="block text-xs text-emerald-700">มัทฉะ/เพียวมัทฉะ/โฮจิฉะ/ลาเต้ · นมสด นมโอ๊ต นมอัลมอนด์ ฯลฯ · หวาน 0–120%</span>
                 </button>
               )}
               {loading ? null : q ? (
@@ -246,9 +270,10 @@ function List({ items, onPick }: { items: Pick[]; onPick: (p: Pick) => void }) {
   )
 }
 
-function QtyPanel({ picked, qty, setQty, time, setTime, onBack, onAdd, onEdit, onMala }: {
+function QtyPanel({ picked, qty, setQty, time, setTime, onBack, onAdd, onEdit, onMala, onDrink }: {
   picked: Pick; qty: number | null; setQty: (n: number | null) => void; time: string; setTime: (t: string) => void; onBack: () => void; onAdd: () => void; onEdit: () => void
   onMala?: () => void
+  onDrink?: () => void
 }) {
   return (
     <div className="p-4">
@@ -266,6 +291,11 @@ function QtyPanel({ picked, qty, setQty, time, setTime, onBack, onAdd, onEdit, o
       {onMala && (
         <button onClick={onMala} className="mt-2 w-full rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-xs font-medium text-emerald-800">
           🧮 คำนวณจากน้ำหนัก + สัดส่วน เนื้อ/ผัก/แป้ง
+        </button>
+      )}
+      {onDrink && (
+        <button onClick={onDrink} className="mt-2 w-full rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-xs font-medium text-emerald-800">
+          🍵 เปลี่ยนนม / ความหวาน / ขนาด
         </button>
       )}
 
