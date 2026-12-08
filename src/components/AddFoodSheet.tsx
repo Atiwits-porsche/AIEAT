@@ -109,12 +109,14 @@ export default function AddFoodSheet({ date, meal, onClose, onPick }: {
       seen.add(k)
       return true
     })
-    // ลำดับ: ชื่อตรงทุกตัวอักษร → ชื่อตรงเมื่อไม่สนวรรณยุกต์ → เจอจากคำค้นของร้าน/หมวด
+    // ลำดับ: ชื่อขึ้นต้นด้วยคำค้น → ชื่อตรงทุกตัวอักษร → ชื่อตรงเมื่อไม่สนวรรณยุกต์ → เจอจากคำค้นของร้าน/หมวด
     // (sort แบบ stable: เมนูล่าสุดยังอยู่บนในกลุ่มเดียวกัน)
     const exact = q.toLowerCase().split(/\s+/).filter(Boolean).map(normExact)
+    // ชื่อที่ขึ้นต้นด้วยคำค้นมาก่อน ("ยำทะเล" → ยำทะเลรวม ก่อน มาม่าต้มยำทะเล)
     const inName = (p: Pick) => {
-      if (exact.every((w) => normExact(p.name).includes(w))) return 0
-      return words.every((w) => norm(p.name).includes(w)) ? 1 : 2
+      const n = normExact(p.name)
+      if (exact.every((w) => n.includes(w))) return n.startsWith(exact[0]) ? 0 : 1
+      return words.every((w) => norm(p.name).includes(w)) ? 2 : 3
     }
     return hits.map((p) => [inName(p), p] as const).sort((a, b) => a[0] - b[0]).map(([, p]) => p)
   }, [q, recent, all])
