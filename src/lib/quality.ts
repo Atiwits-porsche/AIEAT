@@ -377,7 +377,7 @@ export function vegFruitPerUnit(name: string, unit: string): number {
   return 0
 }
 
-const DRINK_CATS: FoodCategory[] = ['กาแฟ/ชา/นม', 'น้ำหวาน/น้ำผลไม้/น้ำอัดลม', 'แอลกอฮอล์', 'เซเว่น: นมโปรตีน/เครื่องดื่ม', 'ร้านดังในห้าง: สมูทตี้/โยเกิร์ตปั่น']
+const DRINK_CATS: FoodCategory[] = ['กาแฟ/ชา/นม', 'น้ำหวาน/น้ำผลไม้/น้ำอัดลม', 'แอลกอฮอล์', 'เซเว่น: นมโปรตีน/เครื่องดื่ม', 'ร้านดังในห้าง: สมูทตี้/โยเกิร์ตปั่น', 'ร้านดังในห้าง: กาแฟ/เครื่องดื่ม']
 export function isDrink(name: string, unit: string) {
   if (unit === 'ถ้วย' || unit === 'โคน') return false
   const f = builtinFood(name, unit)
