@@ -8,6 +8,7 @@ import Ring from './Ring'
 import { useSync } from '../lib/sync'
 import { addMonths } from '../lib/plan'
 import { useMeasuredBmr } from '../lib/body'
+import { cardioMinutes, exerciseBonus } from '../lib/exercise'
 import WeightCard from './WeightCard'
 import WeekCard from './WeekCard'
 import AddFoodSheet from './AddFoodSheet'
@@ -31,8 +32,12 @@ export default function Today({ profile, onOpenAccount, onOpenStats }: { profile
   const measured = useMeasuredBmr(profile)
 
   const weight = latestWeight(weights, date) ?? profile.startWeight
-  const base = calorieTarget(profile, weight, measured).target
-  const target = base + (profile.addExercise ? burned : 0)
+  const tgt = calorieTarget(profile, weight, measured, date)
+  const base = tgt.target
+  const bonusKcal = exerciseBonus(profile, date, burned)
+  const target = base + bonusKcal
+  const adj = profile.adjust && date >= profile.adjust.since ? profile.adjust : undefined
+  const cardioToday = cardioMinutes(acts)
   const eaten = entries.reduce((s, e) => s + e.kcalPerUnit * e.qty, 0)
   const remaining = target - eaten
   const isToday = date === today
@@ -84,10 +89,15 @@ export default function Today({ profile, onOpenAccount, onOpenStats }: { profile
         </div>
         <div className="flex-1 space-y-2 text-sm">
           <Stat label="เป้าหมาย" value={`${fmtInt(target)} kcal`} />
-          {profile.addExercise && burned > 0 && <Stat label="รวมออกกำลังกาย" value={`+${fmtInt(burned)}`} />}
+          {bonusKcal > 0 && <Stat label="รวมออกกำลังกาย" value={`+${fmtInt(bonusKcal)}`} />}
           <Stat label="กินไปแล้ว" value={`${fmtInt(eaten)} kcal`} />
           {profile.planMonths && profile.planStartDate && (
             <div className="text-[11px] text-emerald-700">🎯 แผน {profile.planMonths} เดือน · ถึงเป้า {formatThaiDate(addMonths(profile.planStartDate, profile.planMonths))}</div>
+          )}
+          {adj && (adj.kcal !== 0 || adj.walkMin > 0) && (
+            <div className="text-[11px] text-sky-700">
+              🧭 แผนปรับ{tgt.adjust !== 0 && ` ${tgt.adjust > 0 ? '+' : '−'}${fmtInt(Math.abs(tgt.adjust))} kcal`}{adj.walkMin > 0 && ` · เดินเร็ว ${adj.walkMin} นาที/วัน`}
+            </div>
           )}
           <div className={`text-[11px] ${monthCheats.length > quota ? 'text-red-600' : 'text-orange-700'}`}>
             🍕 Cheat เดือนนี้ {monthCheats.length}/{quota} มื้อ{monthCheats.length > quota && ' (เกินแผน)'}
@@ -120,6 +130,18 @@ export default function Today({ profile, onOpenAccount, onOpenStats }: { profile
             {acts.reduce((s, a) => s + a.minutes, 0)} นาที · {fmtInt(burned)} kcal
           </span>
         </div>
+        {adj && adj.walkMin > 0 && (
+          <div className="mt-2">
+            <div className="flex justify-between text-xs">
+              <span className="text-sky-800">🧭 แผนปรับ: คาร์ดิโอ/เดินเร็ววันละ {adj.walkMin} นาที</span>
+              <span className={cardioToday >= adj.walkMin ? 'font-semibold text-emerald-700' : 'text-slate-500'}>{cardioToday}/{adj.walkMin} {cardioToday >= adj.walkMin ? '✅' : ''}</span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(1, cardioToday / adj.walkMin) * 100}%` }} />
+            </div>
+            {profile.addExercise && <p className="mt-0.5 text-[10px] text-slate-400">แคลจากส่วนนี้ (~{fmtInt(adj.burn)} kcal) ไม่นำไปเพิ่มงบกิน — เพื่อให้ได้ส่วนขาดตามแผน</p>}
+          </div>
+        )}
         <ActivityList items={acts} />
         <button
           onClick={() => setAddingAct(true)}

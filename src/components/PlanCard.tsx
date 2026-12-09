@@ -73,6 +73,14 @@ export default function PlanCard({ profile, weights, today, measured }: {
             <div className="text-xs text-slate-500">คาดว่าถึงเป้าประมาณ {formatThaiDate(saved.end)} ({saved.months} เดือน) — เลือกจำนวนเดือนด้านล่างเพื่อตั้งแผน</div>
           </>
         )}
+        {profile.adjust && (
+          <div className="mt-1 border-t border-slate-200 pt-1 text-xs text-sky-800">
+            🧭 + แผนปรับ (ตั้งแต่ {formatThaiDate(profile.adjust.since)}):
+            {profile.adjust.kcal !== 0 && ` เป้าแคล ${profile.adjust.kcal > 0 ? '+' : '−'}${fmtInt(Math.abs(profile.adjust.kcal))} kcal/วัน`}
+            {profile.adjust.walkMin > 0 && ` · เดินเร็วเพิ่ม ${profile.adjust.walkMin} นาที/วัน`}
+            {' · '}<button onClick={() => db.profile.update('me', { adjust: undefined })} className="underline">ยกเลิก</button>
+          </div>
+        )}
       </div>
 
       {/* เลือกระยะเวลาแผน */}

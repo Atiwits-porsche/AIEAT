@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type MealEntry, type Profile, type WeightLog } from '../lib/db'
 import { fmt1, fmtInt, type MeasuredBmr } from '../lib/calc'
 import { addDays } from '../lib/date'
-import { coach, WINDOW, type Area, type CoachItem, type Status } from '../lib/coach'
+import { applyOption, clearAdjust, coach, WINDOW, type Area, type CoachItem, type FixOption, type Status } from '../lib/coach'
+import { calorieTarget } from '../lib/calc'
+import { formatThaiDate } from '../lib/date'
 import type { CustomIndex } from '../lib/nutrition'
 
 const HEAD: Record<Status, { icon: string; title: string; cls: string }> = {
@@ -38,8 +40,16 @@ export default function CoachCard({ profile, weights, entries, today, measured, 
     () => (acts ? coach({ profile, weights, entries, acts, today, measured, bonus, custom }) : null),
     [acts, profile, weights, entries, today, measured, bonus, custom],
   )
+  const [pick, setPick] = useState<string | null>(null)
+  const [showAgain, setShowAgain] = useState(false)
   if (!c) return null
   const h = HEAD[c.status]
+  const adj = profile.adjust
+  const adjDays = adj ? Math.round((Date.parse(today) - Date.parse(adj.since)) / 86_400_000) : 0
+  // เพิ่งปรับแผน: รอผลก่อน (แนวโน้มน้ำหนักใช้ข้อมูล 2–4 สัปดาห์)
+  const waiting = !!adj && adjDays < 14 && !showAgain
+  const chosen = c.options.find((o) => o.key === pick)
+  const targetNow = calorieTarget(profile, c.current, measured).target
   const problems = c.items.filter((i) => i.tone !== 'good').length
 
   return (
@@ -65,19 +75,43 @@ export default function CoachCard({ profile, weights, entries, today, measured, 
         {c.status === 'too-fast' && <div className="text-sm">เกิน 1% ของน้ำหนักตัว/สัปดาห์ เสี่ยงเสียกล้ามเนื้อและหลุดง่าย</div>}
       </div>
 
-      {c.options.length > 0 && (
+      {adj && (
+        <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          <div className="font-semibold">🧭 ใช้แผนปรับอยู่ · ตั้งแต่ {formatThaiDate(adj.since)} ({adjDays} วัน)</div>
+          <ul className="mt-0.5 list-disc pl-5 text-xs">
+            <li>เป้าแคลวันละ <b>{fmtInt(targetNow)}</b> kcal{adj.kcal !== 0 && ` (${adj.kcal > 0 ? '+' : '−'}${fmtInt(Math.abs(adj.kcal))} จากสูตร)`}</li>
+            {adj.walkMin > 0 && <li>คาร์ดิโอ/เดินเร็วเพิ่มวันละ <b>{adj.walkMin}</b> นาที (~{fmtInt(adj.burn)} kcal ไม่กินคืน)</li>}
+          </ul>
+          <p className="mt-1 text-[11px] text-sky-800">
+            {adjDays < 14 ? `รวมเข้ากับแผนหลักแล้ว (หน้าบันทึก งบสัปดาห์ ออกกำลัง) — ให้เวลา 2–3 สัปดาห์ก่อนดูผล น้ำหนักช่วงแรกแกว่งจากน้ำ` : 'ครบ 2 สัปดาห์แล้ว ดูสถานะด้านบนว่าทันแผนหรือยัง ถ้ายังช้าอยู่เลือกปรับใหม่ได้'}
+          </p>
+          <div className="mt-1.5 flex gap-3 text-xs">
+            {waiting && c.options.length > 0 && <button onClick={() => setShowAgain(true)} className="text-sky-700 underline">ดูทางเลือกอีกครั้ง</button>}
+            <button onClick={() => { void clearAdjust(); setPick(null) }} className="text-slate-500 underline">ยกเลิกแผนปรับ</button>
+          </div>
+        </div>
+      )}
+
+      {c.options.length > 0 && !waiting && (
         <div className="mt-3">
-          <div className="text-sm font-medium">เลือกวิธีปรับ</div>
-          <div className="mt-1 grid grid-cols-2 gap-2">
+          <div className="text-sm font-medium">{adj ? 'ปรับใหม่ (จะแทนที่แผนปรับเดิม)' : 'เลือกวิธีปรับ'}</div>
+          <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="วิธีปรับ">
             {c.options.map((o) => (
-              <div key={o.title} className={`rounded-xl border p-2 ${o.warn ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200'}`}>
+              <button key={o.key} role="radio" aria-checked={pick === o.key} onClick={() => setPick(pick === o.key ? null : o.key)}
+                className={`rounded-xl border p-2 text-left ${pick === o.key ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-300' : o.warn ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200'}`}>
                 <div className="text-[11px] text-slate-500">{o.icon} {o.title}</div>
                 <div className="text-sm font-semibold leading-snug">{o.value}</div>
                 {o.note && <div className="mt-0.5 text-[10px] leading-tight text-slate-500">{o.note}</div>}
                 {o.warn && <div className="mt-0.5 text-[10px] text-amber-700">ยากหรือต่ำเกินไป ไม่แนะนำแบบเดียว</div>}
-              </div>
+              </button>
             ))}
           </div>
+          {chosen ? (
+            <ApplyBox o={chosen} profile={profile} current={c.current} measured={measured}
+              onApply={async () => { await applyOption(chosen, c.current, today); setPick(null); setShowAgain(false) }} />
+          ) : (
+            <p className="mt-1 text-[11px] text-slate-400">แตะเลือกวิธีที่ทำได้จริง แล้วกด “ใช้แผนนี้” เพื่อรวมเข้ากับแผนหลัก</p>
+          )}
         </div>
       )}
 
@@ -136,5 +170,33 @@ function Item({ i }: { i: CoachItem }) {
         </ul>
       )}
     </li>
+  )
+}
+
+function ApplyBox({ o, profile, current, measured, onApply }: {
+  o: FixOption; profile: Profile; current: number; measured?: MeasuredBmr; onApply: () => void
+}) {
+  const now = calorieTarget(profile, current, measured).target
+  const lines: string[] = []
+  if (o.extend) {
+    const adj = o.extend.kcal ? { kind: 'extend' as const, since: '0000-00-00', kcal: o.extend.kcal, walkMin: 0, burn: 0, gap: 0 } : undefined
+    const t = calorieTarget({ ...profile, ratePerWeek: o.extend.rate, adjust: adj }, current, measured).target
+    lines.push(`แผนหลักใหม่: ${o.extend.months} เดือน ลด ${o.extend.rate} กก./สัปดาห์ (เริ่มวันนี้)`)
+    lines.push(`เป้าแคลวันละ ${fmtInt(t)} kcal (ตอนนี้ ${fmtInt(now)})${adj ? ' = เท่าที่กินจริงเฉลี่ย' : ''}`)
+    if (profile.adjust) lines.push('แทนที่แผนปรับเดิม')
+  } else if (o.apply) {
+    const t = calorieTarget({ ...profile, adjust: { ...o.apply, since: '0000-00-00' } }, current, measured).target
+    lines.push(`เป้าแคลวันละ ${fmtInt(t)} kcal (ตอนนี้ ${fmtInt(now)}) — ใช้ทั้งแอปตั้งแต่วันนี้`)
+    if (o.apply.walkMin > 0) lines.push(`เพิ่มเป้าคาร์ดิโอ/เดินเร็ววันละ ${o.apply.walkMin} นาที ในหน้าบันทึกและหน้าออกกำลัง`)
+    if (o.apply.walkMin > 0 && profile.addExercise) lines.push(`แคล ~${fmtInt(o.apply.burn)} จากส่วนนี้จะไม่ถูกนำไปเพิ่มงบกิน`)
+    lines.push('แผนหลัก (ระยะเวลา/วันถึงเป้า) คงเดิม')
+  }
+  return (
+    <div className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm">
+      <div className="font-medium text-emerald-900">จะเปลี่ยนอะไรบ้าง</div>
+      <ul className="mt-0.5 list-disc pl-5 text-xs text-emerald-900">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+      <button onClick={onApply} className="mt-2 w-full rounded-xl bg-emerald-600 py-2.5 font-semibold text-white">✅ ใช้แผนนี้</button>
+      <p className="mt-1 text-[10px] text-emerald-800">ยกเลิกหรือเปลี่ยนได้ทุกเมื่อ · ไม่ย้อนไปเปลี่ยนเป้าของวันที่ผ่านมา</p>
+    </div>
   )
 }

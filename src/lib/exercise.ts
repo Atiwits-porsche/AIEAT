@@ -88,12 +88,25 @@ export const DOW = ['จันทร์', 'อังคาร', 'พุธ', '�
 export const typeOf = (key: string) => ACTIVITY_TYPES.find((t) => t.key === key)
 
 /** แคลที่เผาผลาญรายวัน (เฉพาะเมื่อเปิดให้นับเพิ่มในงบ) */
+/** แคลออกกำลังกายที่นำไปเพิ่มงบของวันนั้น — หักส่วนที่แผนปรับตั้งใจให้เผาเพิ่ม (ไม่กินคืน) */
+export function exerciseBonus(profile: Profile, date: string, burned: number) {
+  if (!profile.addExercise) return 0
+  const planned = profile.adjust && date >= profile.adjust.since ? profile.adjust.burn : 0
+  return Math.max(0, burned - planned)
+}
+
 export function useExerciseBonus(profile?: Profile | null) {
   const acts = useLiveQuery(() => (profile?.addExercise ? db.activities.toArray() : Promise.resolve([] as ActivityLog[])), [profile?.addExercise])
+  const sum = new Map<string, number>()
+  for (const a of acts ?? []) sum.set(a.date, (sum.get(a.date) ?? 0) + a.kcal)
   const m = new Map<string, number>()
-  for (const a of acts ?? []) m.set(a.date, (m.get(a.date) ?? 0) + a.kcal)
+  if (profile) for (const [d, k] of sum) m.set(d, exerciseBonus(profile, d, k))
   return m
 }
+
+/** นาทีคาร์ดิโอ/กีฬา (นับเข้าเป้าเดินเร็วของแผนปรับ) */
+export const cardioMinutes = (acts: ActivityLog[]) =>
+  acts.filter((a) => ['cardio', 'sport'].includes(typeOf(a.type)?.cat ?? '')).reduce((s, a) => s + a.minutes, 0)
 
 export function weekDates(weekStartDate: string) {
   return [...Array(7).keys()].map((i) => addDays(weekStartDate, i))

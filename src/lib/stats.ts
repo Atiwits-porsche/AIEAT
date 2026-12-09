@@ -99,7 +99,7 @@ export function summarizeDays(profile: Profile, weights: WeightLog[], entries: M
       date,
       kcal: kcal.get(date) ?? 0,
       logged: kcal.has(date),
-      target: calorieTarget(profile, weight, measured).target + (bonus?.get(date) ?? 0),
+      target: calorieTarget(profile, weight, measured, date).target + (bonus?.get(date) ?? 0),
       morning: w?.morningKg,
       evening: w?.eveningKg,
       avg7: avg7(weights, date, addDays)?.value,

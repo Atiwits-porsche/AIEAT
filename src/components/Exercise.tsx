@@ -32,7 +32,10 @@ export default function Exercise({ profile }: { profile: Profile }) {
   const totalMin = week.reduce((s, a) => s + a.minutes, 0)
   const kcal = week.reduce((s, a) => s + a.kcal, 0)
   const strengthDays = new Set(week.filter((a) => typeOf(a.type)?.cat === 'strength').map((a) => a.date)).size
-  const aerobicTarget = Math.max(150, plan.filter((p) => p.cat === 'cardio').reduce((s, p) => s + p.minutes, 0))
+  const adj = profile.adjust && profile.adjust.walkMin > 0 ? profile.adjust : undefined
+  const baseAerobic = Math.max(150, plan.filter((p) => p.cat === 'cardio').reduce((s, p) => s + p.minutes, 0))
+  // แผนปรับ: เป้าคาร์ดิโอสัปดาห์ = เดินเร็ววันละ N นาที × 7 (ถ้ามากกว่าเป้าปกติ)
+  const aerobicTarget = adj ? Math.max(baseAerobic, adj.walkMin * 7) : baseAerobic
   const strengthTarget = plan.filter((p) => p.cat === 'strength').length
   const activeDays = new Set(week.map((a) => a.date)).size
   const isThisWeek = ws === weekStart(today)
@@ -58,6 +61,7 @@ export default function Exercise({ profile }: { profile: Profile }) {
           <button onClick={() => setWs(addDays(ws, 7))} disabled={isThisWeek} className="px-2 text-xl text-slate-500 disabled:opacity-20" aria-label="สัปดาห์ถัดไป">›</button>
         </div>
         <Progress label="คาร์ดิโอ + กีฬา" value={aerobicMin} target={aerobicTarget} unit="นาที" />
+        {adj && <p className="-mt-1 mb-2 text-[11px] text-sky-700">🧭 รวมแผนปรับ: เดินเร็ว/คาร์ดิโอวันละ {adj.walkMin} นาที (~{fmtInt(adj.burn)} kcal/วัน)</p>}
         <Progress label="เวท / สร้างกล้ามเนื้อ" value={strengthDays} target={strengthTarget} unit="วัน" />
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <Mini label="รวมทั้งหมด" value={`${totalMin}`} unit="นาที" />

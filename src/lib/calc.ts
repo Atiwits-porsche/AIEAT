@@ -29,10 +29,15 @@ export function tdee(p: Profile, weightKg: number, measured?: MeasuredBmr) {
 
 export const minKcal = (sex: Sex) => (sex === 'male' ? 1500 : 1200)
 
-export function calorieTarget(p: Profile, weightKg: number, measured?: MeasuredBmr) {
+/** ส่วนปรับเป้าแคลจากแผนปรับของโค้ช ณ วันที่กำหนด (ไม่ระบุวัน = ตอนนี้) */
+export const adjustKcal = (p: Pick<Profile, 'adjust'>, date?: string) =>
+  p.adjust && (!date || date >= p.adjust.since) ? p.adjust.kcal : 0
+
+export function calorieTarget(p: Profile, weightKg: number, measured?: MeasuredBmr, date?: string) {
   const t = tdee(p, weightKg, measured)
   const deficit = (p.ratePerWeek * KCAL_PER_KG) / 7
-  const raw = t - deficit
+  const adjust = adjustKcal(p, date)
+  const raw = t - deficit + adjust
   const floor = minKcal(p.sex)
   const target = Math.round(Math.max(raw, floor) / 10) * 10
   return {
@@ -40,6 +45,7 @@ export function calorieTarget(p: Profile, weightKg: number, measured?: MeasuredB
     bmrSource: measured ? ('measured' as const) : ('formula' as const),
     tdee: Math.round(t),
     deficit: Math.round(deficit),
+    adjust,
     target,
     floored: raw < floor,
   }

@@ -1,5 +1,5 @@
 // โค้ชปรับแผน: เทียบแนวโน้มจริงกับแผน แล้วหาสาเหตุ (แคล / ออกกำลังกาย / อาหาร / การนอน) และทางปรับเป็นตัวเลข
-import { MEALS, type Activity, type ActivityLog, type Meal, type MealEntry, type Profile, type WeightLog } from './db'
+import { db, MEALS, type Activity, type ActivityLog, type Meal, type MealEntry, type PlanAdjust, type Profile, type WeightLog } from './db'
 import { ACTIVITY, bmr, calorieTarget, KCAL_PER_KG, minKcal, type MeasuredBmr } from './calc'
 import { addDays } from './date'
 import { dateRange, estimateRealTDEE, mealShare, summarizeDays } from './stats'
@@ -27,7 +27,13 @@ export interface CoachItem {
 
 export type Status = 'reached' | 'insufficient' | 'gaining' | 'behind' | 'on-track' | 'ahead' | 'too-fast'
 
-export interface FixOption { icon: string; title: string; value: string; note?: string; warn?: boolean }
+export interface FixOption {
+  key: string; icon: string; title: string; value: string; note?: string; warn?: boolean
+  /** แผนปรับที่จะรวมเข้ากับแผนหลัก */
+  apply?: Omit<PlanAdjust, 'since'>
+  /** ตั้งแผนหลักใหม่ตามแนวโน้มจริง */
+  extend?: { months: number; rate: number; kcal: number }
+}
 
 export interface Coach {
   status: Status
@@ -167,31 +173,48 @@ export function coach(args: {
   }
 
   // ---------- ทางปรับ (ช้ากว่าแผน / น้ำหนักขึ้น) ----------
+  // ส่วนปรับเป้าแคลคิดเทียบกับเป้าจากสูตร "ก่อน" แผนปรับเดิม (แผนใหม่แทนที่แผนเดิม)
+  const plain = calorieTarget({ ...profile, adjust: undefined }, current, measured).target
+  const toAdj = (newTarget: number) => Math.round((Math.max(newTarget, floor) - plain) / 10) * 10
+  const r5 = (m: number) => Math.round(m / 5) * 5
   if ((status === 'behind' || status === 'gaining') && gapKcal !== undefined && gapKcal > 50) {
     const base = avgKcal ?? formula.target
     const eat = base - gapKcal
     const eatFloor = Math.max(eat, floor)
-    const walk = Math.round(gapKcal / kPerMin / 5) * 5
+    const walk = r5(gapKcal / kPerMin)
     options.push({
-      icon: '🍽️', title: 'ลดอาหารอย่างเดียว',
+      key: 'eat', icon: '🍽️', title: 'ลดอาหารอย่างเดียว',
       value: `กินวันละ ~${fmt(eatFloor)} kcal`,
       note: `ลดจากที่กินจริงเฉลี่ย ${fmt(base)} ลง ${fmt(gapKcal)} kcal`,
       warn: eat < floor,
+      apply: { kind: 'eat', kcal: toAdj(eat), walkMin: 0, burn: 0, gap: Math.round(gapKcal) },
     })
     options.push({
-      icon: '🚶', title: 'ออกกำลังเพิ่มอย่างเดียว',
+      key: 'move', icon: '🚶', title: 'ออกกำลังเพิ่มอย่างเดียว',
       value: `เดินเร็วเพิ่มวันละ ~${walk} นาที`,
-      note: `เผาเพิ่ม ~${fmt(gapKcal)} kcal/วัน (ไม่กินคืน)`,
+      note: `เผาเพิ่ม ~${fmt(gapKcal)} kcal/วัน (ไม่กินคืน) · กินเท่าเดิม`,
       warn: walk > 90,
+      apply: { kind: 'move', kcal: avgKcal !== undefined ? toAdj(base) : 0, walkMin: walk, burn: Math.round(walk * kPerMin), gap: Math.round(gapKcal) },
     })
     const half = gapKcal / 2
+    const mixWalk = r5(half / kPerMin)
     options.push({
-      icon: '⚖️', title: 'ผสม (แนะนำ)',
-      value: `กิน ~${fmt(Math.max(base - half, floor))} + เดินเร็ว ${Math.round(half / kPerMin / 5) * 5} นาที`,
+      key: 'mix', icon: '⚖️', title: 'ผสม (แนะนำ)',
+      value: `กิน ~${fmt(Math.max(base - half, floor))} + เดินเร็ว ${mixWalk} นาที`,
       note: 'ทำได้ง่ายกว่า และช่วยรักษากล้ามเนื้อ',
+      apply: { kind: 'mix', kcal: toAdj(base - half), walkMin: mixWalk, burn: Math.round(mixWalk * kPerMin), gap: Math.round(gapKcal) },
     })
-    if (trendEnd) {
-      options.push({ icon: '📅', title: 'ขยายเวลาแผน', value: `ถึงเป้าราว ${thMonth(trendEnd)}`, note: 'ถ้าคงแนวโน้มตอนนี้ — ตั้งแผนใหม่ในการ์ดแผนด้านล่าง' })
+    if (trendEnd && rate) {
+      const months = Math.max(1, Math.ceil((Date.parse(trendEnd) - Date.parse(today)) / 86_400_000 / 30.44))
+      const r = Math.min(MAX_RATE, Math.max(0.1, Math.round(rate.perWeekKg * 100) / 100))
+      // แนวโน้มจริงเกิดจากที่กินอยู่ตอนนี้ → เป้าแคลของแผนใหม่ = ที่กินจริงเฉลี่ย (สูตรอาจประเมินการเผาผลาญสูงไป)
+      const newPlain = calorieTarget({ ...profile, ratePerWeek: r, adjust: undefined }, current, measured).target
+      const kcal = avgKcal !== undefined ? Math.round((Math.max(avgKcal, floor) - newPlain) / 10) * 10 : 0
+      options.push({
+        key: 'extend', icon: '📅', title: 'ขยายเวลาแผน', value: `${months} เดือน ถึงเป้าราว ${thMonth(trendEnd)}`,
+        note: `กินเท่าที่กินอยู่ ลดตามแนวโน้มจริง ${r} กก./สัปดาห์`,
+        extend: { months, rate: r, kcal },
+      })
     }
     if (eat < floor) {
       items.push({
@@ -204,9 +227,11 @@ export function coach(args: {
   if (status === 'too-fast' && rate) {
     const safe = current * 0.0075
     const extra = ((rate.perWeekKg - safe) * KCAL_PER_KG) / 7
+    const base = avgKcal ?? formula.target
     options.push({
-      icon: '🍚', title: 'กินเพิ่มให้ลดช้าลง', value: `เพิ่มวันละ ~${fmt(extra)} kcal`,
+      key: 'eat-more', icon: '🍚', title: 'กินเพิ่มให้ลดช้าลง', value: `กินวันละ ~${fmt(base + extra)} kcal (+${fmt(extra)})`,
       note: `ให้เหลือ ~${safe.toFixed(1)} กก./สัปดาห์ (0.75% ของน้ำหนัก) — เน้นเพิ่มโปรตีนและคาร์บเชิงซ้อน`,
+      apply: { kind: 'eat-more', kcal: toAdj(base + extra), walkMin: 0, burn: 0, gap: -Math.round(extra) },
     })
   }
 
@@ -348,3 +373,17 @@ const thMonth = (d: string) => {
   const [y, m, day] = d.split('-').map(Number)
   return new Date(y, m - 1, day).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })
 }
+
+/** ใช้ทางเลือกของโค้ช: รวมเข้ากับแผนหลัก (เป้าแคลทั้งแอป + เป้าเดินเร็วรายวัน) หรือตั้งแผนหลักใหม่ */
+export async function applyOption(o: FixOption, current: number, today: string) {
+  if (o.extend) {
+    await db.profile.update('me', {
+      planStartDate: today, planStartWeight: Math.round(current * 10) / 10, planMonths: o.extend.months,
+      ratePerWeek: o.extend.rate,
+      adjust: o.extend.kcal ? { kind: 'extend', since: today, kcal: o.extend.kcal, walkMin: 0, burn: 0, gap: 0 } : undefined,
+    })
+  } else if (o.apply) {
+    await db.profile.update('me', { adjust: { ...o.apply, since: today } })
+  }
+}
+export const clearAdjust = () => db.profile.update('me', { adjust: undefined })

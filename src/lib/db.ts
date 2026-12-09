@@ -28,6 +28,22 @@ export interface Profile {
   cheatPerMonth?: number
   /** วันที่ผู้ใช้ยืนยันว่ากินน้อยจริง (ไม่นับเป็นวันบันทึกไม่ครบ) */
   lowDays?: string[]
+  /** แผนปรับจากโค้ช (รวมเข้ากับแผนหลัก: เป้าแคล + เป้าออกกำลังกาย) */
+  adjust?: PlanAdjust
+}
+
+export interface PlanAdjust {
+  kind: 'eat' | 'move' | 'mix' | 'eat-more' | 'extend'
+  /** เริ่มใช้วันไหน (ไม่ย้อนไปเปลี่ยนเป้าของวันก่อนหน้า) */
+  since: string
+  /** ปรับเป้าแคลต่อวันจากสูตร (− = กินลด, + = กินเพิ่ม) */
+  kcal: number
+  /** คาร์ดิโอ/เดินเร็วเพิ่มต่อวัน (นาที) */
+  walkMin: number
+  /** แคลที่เผาจากส่วนที่เพิ่มตามแผน — ไม่นำไปเพิ่มงบแคล (ไม่กินคืน) */
+  burn: number
+  /** ส่วนขาดที่ต้องเพิ่มตอนตั้งแผน (kcal/วัน) */
+  gap: number
 }
 
 export interface WeightLog {
