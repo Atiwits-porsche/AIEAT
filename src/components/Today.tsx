@@ -9,6 +9,7 @@ import { useSync } from '../lib/sync'
 import { addMonths } from '../lib/plan'
 import { useMeasuredBmr } from '../lib/body'
 import WeightCard from './WeightCard'
+import WeekCard from './WeekCard'
 import AddFoodSheet from './AddFoodSheet'
 import AddActivitySheet from './AddActivitySheet'
 import ActivityList from './ActivityList'
@@ -104,6 +105,8 @@ export default function Today({ profile, onOpenAccount, onOpenStats }: { profile
           </div>
         </div>
       </section>
+
+      <WeekCard profile={profile} weights={weights} date={date} today={today} measured={measured} onPick={setDate} />
 
       <NutrientsCard entries={entries} limits={limits} onOpenStats={onOpenStats} />
       <SodiumWaterNote date={date} weights={weights} limit={limits.sodium} />
