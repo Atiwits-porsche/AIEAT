@@ -11,6 +11,7 @@ import { useMeasuredBmr } from '../lib/body'
 import PlanCard from './PlanCard'
 import CheatCard from './CheatCard'
 import CoachCard from './CoachCard'
+import { setLowDay } from '../lib/week'
 import { useToday } from '../lib/useToday'
 import { useExerciseBonus } from '../lib/exercise'
 import { NutritionAnalysis, useCustomIndex } from './Nutrition'
@@ -50,7 +51,7 @@ export default function Analysis({ profile }: { profile: Profile }) {
     // วิเคราะห์ย้อนหลังอย่างน้อย 60 วัน (ใช้ตรวจวันไม่ครบ ความสม่ำเสมอ น้ำหนักนิ่ง) แล้วตัดเฉพาะช่วงที่เลือก
     const histFrom = addDays(today, -59) < from ? addDays(today, -59) : from
     const daysAll = summarizeDays(profile, weights, entries, dateRange(histFrom, today), measured, bonus)
-    const inc = incompleteDays(daysAll, entries, today)
+    const inc = incompleteDays(daysAll, entries, today, profile.lowDays)
     const completeAll = new Set(daysAll.filter((d) => d.logged && d.date !== today && !inc.has(d.date)).map((d) => d.date))
     const entriesOk = entries.filter((e) => !inc.has(e.date))
     const days = daysAll.filter((d) => d.date >= from)
@@ -172,7 +173,7 @@ export default function Analysis({ profile }: { profile: Profile }) {
 
       <DietQualityCard days={data.quality} />
 
-      <BehaviorCard cons={data.cons} time={data.time} patterns={data.patterns} incomplete={data.incomplete} />
+      <BehaviorCard cons={data.cons} time={data.time} patterns={data.patterns} incomplete={data.incomplete} onConfirm={(d) => setLowDay(profile, d, true, today)} />
 
       <SleepCard sleep={data.sleep} />
 

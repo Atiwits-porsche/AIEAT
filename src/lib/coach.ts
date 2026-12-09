@@ -72,7 +72,7 @@ export function coach(args: {
 
   const inWin = entries.filter((e) => e.date >= from && e.date <= yesterday)
   const days = summarizeDays(profile, weights, inWin, dateRange(from, yesterday), measured, bonus)
-  const inc = incompleteDays(days, inWin, today)
+  const inc = incompleteDays(days, inWin, today, profile.lowDays)
   const complete = new Set(days.filter((d) => d.logged && !inc.has(d.date)).map((d) => d.date))
   const cDays = days.filter((d) => complete.has(d.date))
   const avgKcal = cDays.length ? avg(cDays.map((d) => d.kcal)) : undefined

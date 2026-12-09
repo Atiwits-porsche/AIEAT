@@ -176,8 +176,12 @@ const isLate = (t: string) => {
   return m >= LATE_FROM || m < 4 * 60
 }
 
-/** วันที่น่าจะบันทึกไม่ครบ: แคลต่ำกว่า max(800, ครึ่งหนึ่งของเป้า) หรือมีมื้อหลักไม่ถึง 2 มื้อ */
-export function incompleteDays(days: DaySummary[], entries: MealEntry[], today: string) {
+/**
+ * วันที่น่าจะบันทึกไม่ครบ: แคลต่ำกว่า max(800, ครึ่งหนึ่งของเป้า) หรือมีมื้อหลักไม่ถึง 2 มื้อ
+ * ยกเว้นวันที่ผู้ใช้ยืนยันว่ากินแค่นั้นจริง (`confirmed`)
+ */
+export function incompleteDays(days: DaySummary[], entries: MealEntry[], today: string, confirmed?: readonly string[]) {
+  const ok = new Set(confirmed ?? [])
   const meals = new Map<string, Set<Meal>>()
   for (const e of entries) {
     if (!meals.has(e.date)) meals.set(e.date, new Set())
@@ -185,10 +189,11 @@ export function incompleteDays(days: DaySummary[], entries: MealEntry[], today: 
   }
   const out = new Map<string, string>()
   for (const d of days) {
-    if (!d.logged || d.date === today) continue
+    if (!d.logged || d.date === today || ok.has(d.date)) continue
     const main = MAIN.filter((m) => meals.get(d.date)?.has(m)).length
-    if (d.kcal < Math.max(800, d.target * 0.5)) out.set(d.date, `แคลแค่ ${Math.round(d.kcal).toLocaleString('th-TH')} kcal`)
-    else if (main < 2) out.set(d.date, `มีมื้อหลัก ${main} มื้อ`)
+    const min = Math.round(Math.max(800, d.target * 0.5) / 10) * 10
+    if (d.kcal < min) out.set(d.date, `แคลแค่ ${Math.round(d.kcal).toLocaleString('th-TH')} kcal (ต่ำกว่า ${min.toLocaleString('th-TH')})`)
+    else if (main < 2) out.set(d.date, `มีมื้อหลัก ${main} มื้อ (ต้องมีอย่างน้อย 2 ใน เช้า/กลางวัน/เย็น)`)
   }
   return out
 }

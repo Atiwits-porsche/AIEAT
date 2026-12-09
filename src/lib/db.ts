@@ -26,6 +26,8 @@ export interface Profile {
   exerciseLevel?: 'beginner' | 'intermediate' | 'advanced'
   /** โควตา cheat meal ต่อเดือน (ไม่ตั้ง = ใช้ค่าแนะนำตามความเร็วแผน) */
   cheatPerMonth?: number
+  /** วันที่ผู้ใช้ยืนยันว่ากินน้อยจริง (ไม่นับเป็นวันบันทึกไม่ครบ) */
+  lowDays?: string[]
 }
 
 export interface WeightLog {

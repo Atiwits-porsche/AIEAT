@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Profile, type WeightLog } from '../lib/db'
-import { fmtInt, KCAL_PER_KG, type MeasuredBmr } from '../lib/calc'
+import { fmtInt, KCAL_PER_KG, minKcal, type MeasuredBmr } from '../lib/calc'
 import { useExerciseBonus } from '../lib/exercise'
 import { useCheatsBetween } from '../lib/cheat'
 import { weekStart } from '../lib/stats'
 import { addDays } from '../lib/date'
-import { weekBudget, type WeekDay } from '../lib/week'
+import { setLowDay, weekBudget, type WeekDay } from '../lib/week'
 
 const DOW = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']
 const shortDate = (d: string) => {
@@ -59,6 +59,16 @@ export default function WeekCard({ profile, weights, date, today, measured, onPi
         ))}
       </div>
 
+      {/* วันที่บันทึกไม่ครบ / ยืนยันว่ากินน้อยจริง */}
+      {w.days.some((d) => d.state === 'incomplete' || d.confirmed) && (
+        <ul className="mt-2 space-y-1.5">
+          {w.days.filter((d) => d.state === 'incomplete' || d.confirmed).map((d) => (
+            <LowDayRow key={d.date} d={d} floor={minKcal(profile.sex)}
+              onAdd={() => onPick(d.date)} onSet={(on) => setLowDay(profile, d.date, on, today)} />
+          ))}
+        </ul>
+      )}
+
       {/* ยอดคงเหลือ + คำแนะนำ */}
       <div className="mt-3 space-y-1.5 text-sm">
         {(w.balance !== 0 || w.days.some((d) => d.state === 'logged')) && (
@@ -93,8 +103,8 @@ export default function WeekCard({ profile, weights, date, today, measured, onPi
             🔥 ขาดจากที่ร่างกายใช้ (TDEE) สะสม {fmtInt(w.deficit)} kcal ≈ ไขมัน {(w.deficit / KCAL_PER_KG).toFixed(2)} กก.
           </p>
         )}
-        {w.skipped > 0 && (
-          <p className="text-[11px] text-slate-400">* {w.skipped} วันที่ไม่ได้บันทึก/บันทึกไม่ครบ คิดว่ากินตามเป้า (ไม่นำมาเกลี่ย)</p>
+        {w.days.some((d) => d.state === 'unlogged') && (
+          <p className="text-[11px] text-slate-400">* {w.days.filter((d) => d.state === 'unlogged').length} วันที่ไม่ได้บันทึก คิดว่ากินตามเป้า (ไม่นำมาเกลี่ย)</p>
         )}
       </div>
     </section>
@@ -114,7 +124,7 @@ function DayBar({ d, label, cheat, selected, plan, onPick }: {
   const sub = d.state === 'future' ? (plan !== undefined ? fmtInt(plan) : '')
     : d.state === 'today' ? fmtInt(d.kcal)
     : counted ? signed(diff)
-    : d.state === 'incomplete' ? 'ไม่ครบ' : '–'
+    : d.state === 'incomplete' ? 'ไม่ครบ ⓘ' : '–'
   const Tag = onPick ? 'button' : 'div'
   return (
     <Tag onClick={onPick} className={`flex flex-col items-center rounded-lg py-1 ${selected ? 'bg-emerald-50 ring-1 ring-emerald-300' : ''}`}
@@ -125,7 +135,32 @@ function DayBar({ d, label, cheat, selected, plan, onPick }: {
         <div className="absolute inset-x-0 border-t border-slate-500/60" style={{ bottom: `${100 / SCALE}%` }} />
       </div>
       <span className={`mt-0.5 text-[11px] ${d.state === 'today' ? 'font-semibold text-emerald-700' : 'text-slate-600'}`}>{label}</span>
-      <span className={`text-[9px] leading-3 ${counted ? (diff > 0 ? 'text-red-600' : 'text-emerald-700') : 'text-slate-400'}`}>{sub}</span>
+      <span className={`text-[9px] leading-3 ${counted ? (diff > 0 ? 'text-red-600' : 'text-emerald-700') : d.state === 'incomplete' ? 'text-amber-600' : 'text-slate-400'}`}>{d.confirmed ? '✓' : ''}{sub}</span>
     </Tag>
+  )
+}
+
+function LowDayRow({ d, floor, onAdd, onSet }: { d: WeekDay; floor: number; onAdd: () => void; onSet: (on: boolean) => void }) {
+  const day = new Date(d.date + 'T12:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })
+  if (d.confirmed) {
+    return (
+      <li className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <div className="flex items-center justify-between gap-2">
+          <span>✓ <b>{day}</b> ยืนยันว่ากินน้อยจริง ({fmtInt(d.kcal)} kcal) — นับตามที่บันทึก</span>
+          <button onClick={() => onSet(false)} className="shrink-0 text-slate-500 underline">ยกเลิก</button>
+        </div>
+        {d.kcal < floor && <div className="mt-0.5 text-amber-700">ต่ำกว่าขั้นต่ำปลอดภัย {fmtInt(floor)} kcal — ทำได้บางวัน แต่ไม่ควรบ่อย</div>}
+      </li>
+    )
+  }
+  return (
+    <li className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      <div>📝 <b>{day}</b> น่าจะบันทึกไม่ครบ: {d.reason}</div>
+      <div className="mt-0.5 text-amber-800">ตอนนี้คิดว่าวันนั้นกินตามเป้า (ไม่นำมาเกลี่ย) — ถ้าลืมบันทึก เพิ่มอาหารให้ครบ ถ้ากินแค่นี้จริง กดยืนยัน</div>
+      <div className="mt-1.5 grid grid-cols-2 gap-2">
+        <button onClick={onAdd} className="rounded-lg border border-amber-300 bg-white py-1.5 font-medium">+ ไปเพิ่มอาหารวันนั้น</button>
+        <button onClick={() => onSet(true)} className="rounded-lg bg-amber-600 py-1.5 font-medium text-white">✓ กินแค่นี้จริง</button>
+      </div>
+    </li>
   )
 }

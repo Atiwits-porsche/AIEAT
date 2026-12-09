@@ -1,4 +1,4 @@
-import type { MealEntry, Profile, WeightLog } from './db'
+import { db, type MealEntry, type Profile, type WeightLog } from './db'
 import { calorieTarget, latestWeight, minKcal, type MeasuredBmr } from './calc'
 import { addDays } from './date'
 import { summarizeDays, weekStart } from './stats'
@@ -12,6 +12,10 @@ export interface WeekDay {
   tdee: number
   kcal: number
   state: WeekDayState
+  /** เหตุผลที่นับว่าบันทึกไม่ครบ */
+  reason?: string
+  /** ผู้ใช้ยืนยันว่ากินน้อยจริง */
+  confirmed?: boolean
 }
 
 export interface WeekBudget {
@@ -53,13 +57,13 @@ export function weekBudget(
   const start = weekStart(date)
   const dates = [...Array(7).keys()].map((i) => addDays(start, i))
   const sums = summarizeDays(profile, weights, entries, dates, measured, bonus)
-  const inc = incompleteDays(sums, entries, today)
+  const inc = incompleteDays(sums, entries, today, profile.lowDays)
   const days: WeekDay[] = sums.map((d) => {
     const w = latestWeight(weights, d.date) ?? profile.startWeight
     const tdee = calorieTarget(profile, w, measured).tdee + (bonus?.get(d.date) ?? 0)
     const state: WeekDayState = d.date > today ? 'future' : d.date === today ? 'today'
       : !d.logged ? 'unlogged' : inc.has(d.date) ? 'incomplete' : 'logged'
-    return { date: d.date, target: d.target, tdee, kcal: d.kcal, state }
+    return { date: d.date, target: d.target, tdee, kcal: d.kcal, state, reason: inc.get(d.date), confirmed: d.logged && profile.lowDays?.includes(d.date) }
   })
   const done = days.filter((d) => d.state === 'logged')
   const balance = done.reduce((s, d) => s + d.target - d.kcal, 0)
@@ -83,4 +87,11 @@ export function weekBudget(
     balance, deficit, remaining: rest.length, perDay, normal, floored, floor, todayLeft,
     skipped: days.filter((d) => d.state === 'unlogged' || d.state === 'incomplete').length,
   }
+}
+
+/** ยืนยัน/ยกเลิกว่าวันนั้นกินน้อยจริง (เก็บใน profile เพื่อซิงก์ข้ามเครื่อง · เก็บย้อนหลังไม่เกิน 1 ปี) */
+export async function setLowDay(profile: Profile, date: string, on: boolean, today: string) {
+  const keep = addDays(today, -366)
+  const list = (profile.lowDays ?? []).filter((d) => d !== date && d >= keep)
+  await db.profile.update('me', { lowDays: on ? [...list, date].sort() : list })
 }

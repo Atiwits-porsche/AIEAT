@@ -288,7 +288,8 @@ function RateBar({ pct }: { pct: number }) {
 
 // ============================ พฤติกรรม ============================
 
-export function BehaviorCard({ cons, time, patterns, incomplete }: {
+export function BehaviorCard({ cons, time, patterns, incomplete, onConfirm }: {
+  onConfirm?: (date: string) => void
   cons?: Consistency
   time: Timing
   patterns: { over: number; total: number; findings: Finding[] }
@@ -360,10 +361,13 @@ export function BehaviorCard({ cons, time, patterns, incomplete }: {
             <p className="text-xs text-slate-600">{incomplete.length} วัน — ไม่นำมาคิดแคลเฉลี่ย TDEE จริง และคะแนนต่างๆ เพื่อไม่ให้ผลเพี้ยน</p>
             <ul className="mt-1 flex flex-wrap gap-1 text-[11px]">
               {incomplete.slice(-8).map(([d, why]) => (
-                <li key={d} className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{shortDate(d)} · {why}</li>
+                <li key={d} className="flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-2 pr-0.5 text-slate-600">
+                  {shortDate(d)} · {why}
+                  {onConfirm && <button onClick={() => onConfirm(d)} className="rounded-full bg-white px-1.5 text-emerald-700 ring-1 ring-emerald-200" aria-label={`ยืนยันว่า ${shortDate(d)} กินน้อยจริง`}>✓ กินแค่นี้จริง</button>}
+                </li>
               ))}
             </ul>
-            <p className="mt-1 text-[11px] text-slate-400">ถ้าวันไหนตั้งใจกินน้อยจริง (เช่น ไม่สบาย) ไม่เป็นไร — แค่ไม่ถูกนับ</p>
+            <p className="mt-1 text-[11px] text-slate-400">ถ้าวันไหนกินน้อยจริง (เช่น ไม่สบาย หรือทำ IF) กด “✓ กินแค่นี้จริง” แล้ววันนั้นจะถูกนับตามที่บันทึก</p>
           </>
         ) : (
           <p className="text-xs text-emerald-700">ไม่พบ ทุกวันที่บันทึกดูครบ 👍</p>
