@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, MEALS, type Meal, type Profile } from '../lib/db'
 import { calorieTarget, fmt1, fmtInt, latestWeight } from '../lib/calc'
-import { addDays, formatThaiDate } from '../lib/date'
+import { addDays } from '../lib/date'
 import {
-  dateRange, estimateRealTDEE, insights, mealShare, streak, summarizeDays, topFoods, weeklyRows,
+  dateRange, estimateRealTDEE, insights, mealShare, streak, summarizeDays, topFoods,
 } from '../lib/stats'
 import { C, CalorieChart, WeightChart } from './Charts'
+import WeeklyReport from './WeeklyReport'
 import { useMeasuredBmr } from '../lib/body'
 import PlanCard from './PlanCard'
 import CheatCard from './CheatCard'
@@ -21,6 +22,32 @@ import {
 } from '../lib/quality'
 import { BehaviorCard, DietQualityCard, LossQualityCard, SleepCard } from './Indicators'
 
+const VIEW_KEY = 'aieat.statsView'
+type View = 'analysis' | 'weekly'
+
+export default function Analysis({ profile }: { profile: Profile }) {
+  const [view, setView] = useState<View>(() => {
+    try { return localStorage.getItem(VIEW_KEY) === 'weekly' ? 'weekly' : 'analysis' } catch { return 'analysis' }
+  })
+  const pick = (v: View) => {
+    setView(v)
+    try { localStorage.setItem(VIEW_KEY, v) } catch { /* ignore */ }
+    window.scrollTo({ top: 0 })
+  }
+  return (
+    <div className="space-y-3 px-4 pt-4">
+      <h1 className="text-lg font-semibold">สถิติและการวิเคราะห์</h1>
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-emerald-100/70 p-1 text-sm" role="tablist">
+        {([['analysis', '📊 วิเคราะห์'], ['weekly', '📆 สรุปรายสัปดาห์']] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={view === k} onClick={() => pick(k)}
+            className={`rounded-lg py-2 ${view === k ? 'bg-white font-semibold text-emerald-700 shadow-sm' : 'text-emerald-900/70'}`}>{label}</button>
+        ))}
+      </div>
+      {view === 'analysis' ? <AnalysisBody profile={profile} /> : <WeeklyReport profile={profile} />}
+    </div>
+  )
+}
+
 const MEAL_LABEL = Object.fromEntries(MEALS.map((m) => [m.key, m.label])) as Record<Meal, string>
 
 const RANGES = [
@@ -30,7 +57,7 @@ const RANGES = [
   { key: 0, label: 'ทั้งหมด' },
 ] as const
 
-export default function Analysis({ profile }: { profile: Profile }) {
+function AnalysisBody({ profile }: { profile: Profile }) {
   const [range, setRange] = useState<(typeof RANGES)[number]['key']>(30)
   const weights = useLiveQuery(() => db.weights.toArray(), [])
   const entries = useLiveQuery(() => db.entries.toArray(), [])
@@ -87,7 +114,6 @@ export default function Analysis({ profile }: { profile: Profile }) {
       share: mealShare(inRange.filter((e) => completeSet.has(e.date))),
       top: topFoods(inRange),
       notes,
-      weeks: weeklyRows(daysAdj, today),
       streak: streak(weights, entries, today),
       real: estimateRealTDEE(weights, entriesOk, today),
       formula,
@@ -107,9 +133,7 @@ export default function Analysis({ profile }: { profile: Profile }) {
   if (!data) return null
 
   return (
-    <div className="space-y-3 px-4 pt-4">
-      <h1 className="text-lg font-semibold">สถิติและการวิเคราะห์</h1>
-
+    <div className="space-y-3">
       {/* ตัวกรองช่วงเวลา */}
       <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-200/70 p-1 text-sm">
         {RANGES.map((r) => (
@@ -223,35 +247,6 @@ export default function Analysis({ profile }: { profile: Profile }) {
         </Card>
       )}
 
-      <Card title="📆 สรุปรายสัปดาห์">
-        <div className="-mx-1 overflow-x-auto">
-          <table className="w-full text-right text-xs">
-            <thead className="text-slate-500">
-              <tr>
-                <th className="px-1 py-1 text-left font-medium">สัปดาห์ (จ.)</th>
-                <th className="px-1 font-medium">แคล/วัน</th>
-                <th className="px-1 font-medium">ในเป้า</th>
-                <th className="px-1 font-medium">น้ำหนักเฉลี่ย</th>
-                <th className="px-1 font-medium">เปลี่ยน</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data.weeks.map((w) => (
-                <tr key={w.start}>
-                  <td className="px-1 py-1.5 text-left">{formatThaiDate(w.start)}</td>
-                  <td className="px-1">{w.avgKcal !== undefined ? fmtInt(w.avgKcal) : '–'}</td>
-                  <td className="px-1">{w.loggedDays ? `${w.onTarget}/${w.loggedDays}` : '–'}</td>
-                  <td className="px-1">{w.avgWeight !== undefined ? fmt1(w.avgWeight) : '–'}</td>
-                  <td className={`px-1 ${w.change === undefined ? '' : w.change <= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
-                    {w.change !== undefined ? `${w.change > 0 ? '+' : ''}${fmt1(w.change)}` : '–'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-2 text-[11px] text-slate-400">ค่าเฉลี่ยแคลไม่นับวันนี้ เพราะยังกินไม่ครบวัน</p>
-      </Card>
     </div>
   )
 }
