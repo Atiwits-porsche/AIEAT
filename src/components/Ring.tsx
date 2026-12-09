@@ -1,5 +1,6 @@
-export default function Ring({ value, max, size = 132 }: { value: number; max: number; size?: number }) {
-  const stroke = 12
+/** goal = เป้าที่ยิ่งทำมากยิ่งดี (เช่น ออกกำลังกาย) — สีฟ้า และเป็นสีเขียวเมื่อครบ */
+export default function Ring({ value, max, size = 132, goal }: { value: number; max: number; size?: number; goal?: boolean }) {
+  const stroke = size < 110 ? 10 : 12
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const pct = max > 0 ? value / max : 0
@@ -13,7 +14,7 @@ export default function Ring({ value, max, size = 132 }: { value: number; max: n
         cy={size / 2}
         r={r}
         fill="none"
-        stroke={over ? '#ef4444' : pct > 0.9 ? '#f59e0b' : '#10b981'}
+        stroke={goal ? (pct >= 1 ? '#10b981' : '#0ea5e9') : over ? '#ef4444' : pct > 0.9 ? '#f59e0b' : '#10b981'}
         strokeWidth={stroke}
         strokeLinecap="round"
         strokeDasharray={c}

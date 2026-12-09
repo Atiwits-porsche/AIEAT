@@ -5,7 +5,7 @@ import { ACTIVITY } from '../lib/calc'
 import { fmtInt } from '../lib/calc'
 import { addDays, formatThaiDate } from '../lib/date'
 import { weekStart } from '../lib/stats'
-import { DOW, LEVELS, WEEK_PLANS, typeOf, weekDates, type Level, type PlanDay } from '../lib/exercise'
+import { DOW, LEVELS, WEEK_PLANS, dayGoal, typeOf, weekDates, type Level, type PlanDay } from '../lib/exercise'
 import AddActivitySheet from './AddActivitySheet'
 import { useFollowToday, useToday } from '../lib/useToday'
 import ActivityList from './ActivityList'
@@ -34,8 +34,10 @@ export default function Exercise({ profile }: { profile: Profile }) {
   const strengthDays = new Set(week.filter((a) => typeOf(a.type)?.cat === 'strength').map((a) => a.date)).size
   const adj = profile.adjust && profile.adjust.walkMin > 0 ? profile.adjust : undefined
   const baseAerobic = Math.max(150, plan.filter((p) => p.cat === 'cardio').reduce((s, p) => s + p.minutes, 0))
-  // แผนปรับ: เป้าคาร์ดิโอสัปดาห์ = เดินเร็ววันละ N นาที × 7 (ถ้ามากกว่าเป้าปกติ)
-  const aerobicTarget = adj ? Math.max(baseAerobic, adj.walkMin * 7) : baseAerobic
+  // แผนปรับ: เป้าคาร์ดิโอสัปดาห์ = ผลรวมเป้าคาร์ดิโอรายวัน (วันก่อนเริ่มแผนปรับใช้แผนปกติ)
+  const aerobicTarget = adj
+    ? Math.max(baseAerobic, dates.reduce((s, d, i) => s + (dayGoal(profile, d, [])?.parts.find((x) => x.cat === 'cardio')?.minutes ?? (plan[i].cat === 'cardio' ? plan[i].minutes : 0)), 0))
+    : baseAerobic
   const strengthTarget = plan.filter((p) => p.cat === 'strength').length
   const activeDays = new Set(week.map((a) => a.date)).size
   const isThisWeek = ws === weekStart(today)
@@ -84,7 +86,8 @@ export default function Exercise({ profile }: { profile: Profile }) {
           {plan.map((p, i) => {
             const d = dates[i]
             const logged = week.filter((a) => a.date === d)
-            const done = p.cat === 'rest' ? logged.length > 0 : logged.some((a) => matches(p, a))
+            const goal = dayGoal(profile, d, logged)
+            const done = goal ? goal.done >= goal.total : p.cat === 'rest' ? logged.length > 0 : logged.some((a) => matches(p, a))
             const past = d < today
             const isToday = d === today
             return (
@@ -94,11 +97,24 @@ export default function Exercise({ profile }: { profile: Profile }) {
                   <div className="text-slate-400">{formatThaiDate(d).replace(/^\S+\s/, '').replace(/\s\d+$/, '')}</div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm">{p.cat === 'rest' ? '😴 ' : ''}{p.label}</div>
-                  <div className="text-xs text-slate-500">
-                    {p.minutes ? `${p.minutes} นาที` : 'วันพัก'}
-                    {logged.length > 0 && ` · ทำแล้ว ${logged.reduce((s, a) => s + a.minutes, 0)} นาที`}
-                  </div>
+                  {goal ? (
+                    <>
+                      <div className="text-sm">{goal.parts.map((x) => `${x.label} ${x.minutes}`).join(' + ')} นาที</div>
+                      <div className="text-xs text-slate-500">
+                        <span className="font-medium text-sky-700">🧭 เป้า {goal.total} นาที</span>
+                        {goal.parts.some((x) => x.fromAdjust) && ' (รวมแผนปรับ)'}
+                        {logged.length > 0 && ` · ทำแล้ว ${goal.done}/${goal.total}`}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-sm">{p.cat === 'rest' ? '😴 ' : ''}{p.label}</div>
+                      <div className="text-xs text-slate-500">
+                        {p.minutes ? `${p.minutes} นาที` : 'วันพัก'}
+                        {logged.length > 0 && ` · ทำแล้ว ${logged.reduce((s, a) => s + a.minutes, 0)} นาที`}
+                      </div>
+                    </>
+                  )}
                 </div>
                 <span className={`text-lg ${done ? 'text-emerald-600' : past && p.cat !== 'rest' ? 'text-slate-300' : 'text-slate-200'}`} aria-label={done ? 'ทำแล้ว' : 'ยังไม่ทำ'}>
                   {done ? '✅' : past && p.cat !== 'rest' ? '✕' : '○'}

@@ -111,3 +111,36 @@ export const cardioMinutes = (acts: ActivityLog[]) =>
 export function weekDates(weekStartDate: string) {
   return [...Array(7).keys()].map((i) => addDays(weekStartDate, i))
 }
+
+export interface GoalPart { cat: 'cardio' | 'strength' | 'flex'; label: string; minutes: number; done: number; fromAdjust: boolean }
+export interface DayGoal { parts: GoalPart[]; total: number; done: number }
+
+const dowIndex = (date: string) => (new Date(date + 'T12:00').getDay() + 6) % 7 // 0 = จันทร์
+
+/**
+ * เป้าออกกำลังกายของวันนั้นเมื่อใช้แผนปรับ (มีเป้าเดินเร็ว):
+ * - คาร์ดิโอ = ค่าที่มากกว่าระหว่าง เดินเร็วตามแผนปรับ กับ คาร์ดิโอตามแผนรายสัปดาห์ของวันนั้น
+ *   (ส่วนขาดแคลต้องได้ทุกวัน แม้เป็นวันพัก/วันเวท)
+ * - วันเวท/ยืดเหยียดตามแผนรายสัปดาห์ บวกเพิ่มแยก
+ */
+export function dayGoal(profile: Profile, date: string, acts: ActivityLog[]): DayGoal | undefined {
+  const adj = profile.adjust
+  if (!adj || adj.walkMin <= 0 || date < adj.since) return undefined
+  const p = WEEK_PLANS[profile.exerciseLevel ?? 'beginner'][dowIndex(date)]
+  const mins = (cats: ActCat[]) => acts.filter((a) => cats.includes(typeOf(a.type)?.cat ?? 'cardio')).reduce((s, a) => s + a.minutes, 0)
+  const parts: GoalPart[] = []
+  const planCardio = p.cat === 'cardio' ? p.minutes : 0
+  parts.push({
+    cat: 'cardio',
+    label: !planCardio ? 'เดินเร็ว / คาร์ดิโอ' : planCardio >= adj.walkMin || p.label.includes('เดินเร็ว') ? p.label : `${p.label} / เดินเร็ว`,
+    minutes: Math.max(adj.walkMin, planCardio),
+    done: mins(['cardio', 'sport']),
+    fromAdjust: adj.walkMin > planCardio,
+  })
+  if (p.cat === 'strength' || p.cat === 'flex') parts.push({ cat: p.cat, label: p.label, minutes: p.minutes, done: mins([p.cat]), fromAdjust: false })
+  return {
+    parts,
+    total: parts.reduce((s, x) => s + x.minutes, 0),
+    done: parts.reduce((s, x) => s + Math.min(x.done, x.minutes), 0),
+  }
+}

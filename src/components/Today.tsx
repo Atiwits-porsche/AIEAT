@@ -8,7 +8,7 @@ import Ring from './Ring'
 import { useSync } from '../lib/sync'
 import { addMonths } from '../lib/plan'
 import { useMeasuredBmr } from '../lib/body'
-import { cardioMinutes, exerciseBonus } from '../lib/exercise'
+import { dayGoal, exerciseBonus, type DayGoal } from '../lib/exercise'
 import WeightCard from './WeightCard'
 import WeekCard from './WeekCard'
 import AddFoodSheet from './AddFoodSheet'
@@ -37,7 +37,7 @@ export default function Today({ profile, onOpenAccount, onOpenStats }: { profile
   const bonusKcal = exerciseBonus(profile, date, burned)
   const target = base + bonusKcal
   const adj = profile.adjust && date >= profile.adjust.since ? profile.adjust : undefined
-  const cardioToday = cardioMinutes(acts)
+  const goal = dayGoal(profile, date, acts)
   const eaten = entries.reduce((s, e) => s + e.kcalPerUnit * e.qty, 0)
   const remaining = target - eaten
   const isToday = date === today
@@ -130,18 +130,7 @@ export default function Today({ profile, onOpenAccount, onOpenStats }: { profile
             {acts.reduce((s, a) => s + a.minutes, 0)} นาที · {fmtInt(burned)} kcal
           </span>
         </div>
-        {adj && adj.walkMin > 0 && (
-          <div className="mt-2">
-            <div className="flex justify-between text-xs">
-              <span className="text-sky-800">🧭 แผนปรับ: คาร์ดิโอ/เดินเร็ววันละ {adj.walkMin} นาที</span>
-              <span className={cardioToday >= adj.walkMin ? 'font-semibold text-emerald-700' : 'text-slate-500'}>{cardioToday}/{adj.walkMin} {cardioToday >= adj.walkMin ? '✅' : ''}</span>
-            </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
-              <div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(1, cardioToday / adj.walkMin) * 100}%` }} />
-            </div>
-            {profile.addExercise && <p className="mt-0.5 text-[10px] text-slate-400">แคลจากส่วนนี้ (~{fmtInt(adj.burn)} kcal) ไม่นำไปเพิ่มงบกิน — เพื่อให้ได้ส่วนขาดตามแผน</p>}
-          </div>
-        )}
+        {goal && <ExerciseGoal goal={goal} burn={adj!.burn} eatBack={!!profile.addExercise} isToday={isToday} />}
         <ActivityList items={acts} />
         <button
           onClick={() => setAddingAct(true)}
@@ -259,6 +248,43 @@ function CloudBanner({ onOpen }: { onOpen?: () => void }) {
         onClick={() => { setHidden(true); try { localStorage.setItem(BANNER_KEY, '1') } catch { /* ignore */ } }}
         className="px-1 text-lg text-sky-400" aria-label="ซ่อน"
       >×</button>
+    </div>
+  )
+}
+
+const PART_ICON = { cardio: '🚶', strength: '🏋️', flex: '🧘' } as const
+
+function ExerciseGoal({ goal, burn, eatBack, isToday }: { goal: DayGoal; burn: number; eatBack: boolean; isToday: boolean }) {
+  const left = Math.max(0, goal.total - goal.done)
+  const done = left === 0
+  return (
+    <div className="mt-2 flex items-center gap-3 rounded-xl bg-sky-50 p-3" aria-label="เป้าออกกำลังกายวันนี้">
+      <div className="relative">
+        <Ring value={goal.done} max={goal.total} size={96} goal />
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <div className={`text-lg font-bold ${done ? 'text-emerald-700' : 'text-slate-800'}`}>{done ? '✓' : left}</div>
+          <div className="text-[10px] text-slate-500">{done ? 'ครบแล้ว' : 'นาทีที่เหลือ'}</div>
+        </div>
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-semibold text-sky-900">🧭 {isToday ? 'วันนี้' : 'วันนั้น'}ต้องออกกำลัง {goal.total} นาที</div>
+        <ul className="mt-1 space-y-1 text-xs">
+          {goal.parts.map((p) => (
+            <li key={p.cat}>
+              <div className="flex justify-between gap-2">
+                <span className="truncate text-slate-700">{PART_ICON[p.cat]} {p.label}</span>
+                <span className={p.done >= p.minutes ? 'font-semibold text-emerald-700' : 'text-slate-500'}>{Math.min(p.done, 999)}/{p.minutes}{p.done >= p.minutes ? ' ✅' : ''}</span>
+              </div>
+              <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-white">
+                <div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(1, p.done / p.minutes) * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1 text-[10px] leading-tight text-slate-500">
+          รวมเดินเร็วตามแผนปรับ (~{fmtInt(burn)} kcal){eatBack ? ' — ไม่นำไปเพิ่มงบกิน' : ''} + แผนรายสัปดาห์ของวันนี้
+        </p>
+      </div>
     </div>
   )
 }
