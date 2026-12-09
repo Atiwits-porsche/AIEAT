@@ -10,6 +10,7 @@ import { C, CalorieChart, WeightChart } from './Charts'
 import { useMeasuredBmr } from '../lib/body'
 import PlanCard from './PlanCard'
 import CheatCard from './CheatCard'
+import CoachCard from './CoachCard'
 import { useToday } from '../lib/useToday'
 import { useExerciseBonus } from '../lib/exercise'
 import { NutritionAnalysis, useCustomIndex } from './Nutrition'
@@ -131,6 +132,8 @@ export default function Analysis({ profile }: { profile: Profile }) {
           sub="จากค่าเฉลี่ย 7 วัน" tone={data.wChange === undefined ? undefined : data.wChange <= 0 ? 'good' : 'warn'} />
         <Tile label="บันทึกต่อเนื่อง" value={String(data.streak)} unit="วัน" sub={data.streak >= 7 ? 'เยี่ยมมาก 🔥' : 'บันทึกทุกวันจะวิเคราะห์ได้แม่นขึ้น'} />
       </div>
+
+      <CoachCard profile={profile} weights={weights ?? []} entries={entries ?? []} today={today} measured={measured} bonus={bonus} custom={custom} />
 
       <PlanCard profile={profile} weights={weights ?? []} today={today} measured={measured} />
 
