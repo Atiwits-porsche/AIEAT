@@ -144,3 +144,16 @@ export function dayGoal(profile: Profile, date: string, acts: ActivityLog[]): Da
     done: parts.reduce((s, x) => s + Math.min(x.done, x.minutes), 0),
   }
 }
+
+export interface ExerciseGoal { total: number; done: number; label: string; fromAdjust: boolean }
+
+/** เป้าออกกำลังกายของวันนั้น: แผนปรับ (ถ้ามี) หรือแผนรายสัปดาห์ · วันพัก = ไม่มีเป้า */
+export function exerciseGoalFor(profile: Profile, date: string, acts: ActivityLog[]): ExerciseGoal | undefined {
+  const g = dayGoal(profile, date, acts)
+  if (g) return { total: g.total, done: g.done, label: g.parts.map((p) => `${p.label} ${p.minutes} นาที`).join(' + '), fromAdjust: true }
+  const p = WEEK_PLANS[profile.exerciseLevel ?? 'beginner'][dowIndex(date)]
+  if (p.cat === 'rest' || !p.minutes) return undefined
+  const cats: ActCat[] = p.cat === 'cardio' ? ['cardio', 'sport'] : [p.cat]
+  const done = acts.filter((a) => cats.includes(typeOf(a.type)?.cat ?? 'cardio')).reduce((s, a) => s + a.minutes, 0)
+  return { total: p.minutes, done: Math.min(done, p.minutes), label: `${p.label} ${p.minutes} นาที`, fromAdjust: false }
+}

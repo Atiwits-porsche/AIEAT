@@ -2,6 +2,7 @@
 // - หน้าเว็บ (navigation): network-first แล้ว fallback เป็น cache
 // - ไฟล์อื่น (JS/CSS/ฟอนต์/ไอคอน): stale-while-revalidate
 const CACHE = 'aieat-v2'
+const REMINDER = 'aieat-reminder' // สถานะแจ้งเตือนออกกำลังกาย (หน้าเว็บเป็นคนเขียน)
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg']
 
 self.addEventListener('install', (e) => {
@@ -21,7 +22,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== REMINDER).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   )
 })
@@ -61,6 +62,60 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() => hit)
       return hit || net
+    }),
+  )
+})
+
+// ---------------- แจ้งเตือนออกกำลังกาย ----------------
+const pad = (n) => String(n).padStart(2, '0')
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+
+async function remindCheck() {
+  if (self.Notification && Notification.permission !== 'granted') return
+  const c = await caches.open(REMINDER)
+  const r = await c.match('./__reminder-state.json')
+  if (!r) return
+  const s = await r.json()
+  if (!s.cfg || !s.cfg.on) return
+  const now = new Date()
+  const today = ymd(now)
+  const day = s.days && s.days[today]
+  if (!day || day.done >= day.total) return
+  const m = now.getHours() * 60 + now.getMinutes()
+  const due = (s.times || []).filter((t) => toMin(t) <= m)
+  if (!due.length) return
+  const slot = due.length - 1
+  const key = `${today}|${due[slot]}`
+  const nr = await c.match('./__reminder-notified.json')
+  const sent = nr ? await nr.json() : {}
+  if (sent[key]) return
+  const keep = Object.fromEntries(Object.entries(sent).filter(([k]) => k.startsWith(today)))
+  keep[key] = true
+  await c.put('./__reminder-notified.json', new Response(JSON.stringify(keep), { headers: { 'content-type': 'application/json' } }))
+  const left = day.total - day.done
+  await self.registration.showNotification(slot === 0 ? '⏰ ได้เวลาออกกำลังกาย' : '⏰ ยังไม่ครบเป้าออกกำลังกายวันนี้', {
+    body: `${day.done > 0 ? `ทำไปแล้ว ${day.done} นาที ` : ''}เหลืออีก ${left} นาที — ${day.label} 💪`,
+    tag: 'aieat-exercise',
+    renotify: true,
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    data: { url: './' },
+  })
+}
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'aieat-remind-check') e.waitUntil(remindCheck().catch(() => {}))
+})
+self.addEventListener('periodicsync', (e) => {
+  if (e.tag === 'aieat-reminder') e.waitUntil(remindCheck().catch(() => {}))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const w of list) if ('focus' in w) return w.focus()
+      return self.clients.openWindow('./')
     }),
   )
 })

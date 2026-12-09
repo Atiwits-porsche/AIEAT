@@ -9,6 +9,9 @@ import Exercise from './components/Exercise'
 import ProfileForm from './components/ProfileForm'
 import { AuthForm } from './components/Account'
 import { useSync } from './lib/sync'
+import { useExerciseReminder } from './lib/reminder'
+import { useToday } from './lib/useToday'
+import type { Profile } from './lib/db'
 
 type Tab = 'today' | 'stats' | 'exercise' | 'body' | 'settings'
 
@@ -19,6 +22,13 @@ export default function App() {
   if (profile === null) return null // กำลังโหลด
 
   if (!profile) return <Welcome />
+
+  return <Main profile={profile} tab={tab} setTab={setTab} />
+}
+
+function Main({ profile, tab, setTab }: { profile: Profile; tab: Tab; setTab: (t: Tab) => void }) {
+  const today = useToday()
+  useExerciseReminder(profile, today)
 
   return (
     <div className="mx-auto min-h-dvh max-w-lg pb-24">

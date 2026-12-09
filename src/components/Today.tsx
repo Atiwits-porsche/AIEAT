@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, MEALS, type Meal, type MealEntry, type Profile } from '../lib/db'
 import { calorieTarget, fmtInt, latestWeight } from '../lib/calc'
@@ -8,7 +8,8 @@ import Ring from './Ring'
 import { useSync } from '../lib/sync'
 import { addMonths } from '../lib/plan'
 import { useMeasuredBmr } from '../lib/body'
-import { dayGoal, exerciseBonus, type DayGoal } from '../lib/exercise'
+import { dayGoal, exerciseBonus, exerciseGoalFor, type DayGoal } from '../lib/exercise'
+import { isDue, useReminderCfg } from '../lib/reminder'
 import WeightCard from './WeightCard'
 import WeekCard from './WeekCard'
 import AddFoodSheet from './AddFoodSheet'
@@ -38,6 +39,10 @@ export default function Today({ profile, onOpenAccount, onOpenStats }: { profile
   const target = base + bonusKcal
   const adj = profile.adjust && date >= profile.adjust.since ? profile.adjust : undefined
   const goal = dayGoal(profile, date, acts)
+  const exGoal = date === today ? exerciseGoalFor(profile, date, acts) : undefined
+  const rcfg = useReminderCfg()
+  const now = useNow()
+  const showNudge = !!exGoal && exGoal.done < exGoal.total && isDue(rcfg, now)
   const eaten = entries.reduce((s, e) => s + e.kcalPerUnit * e.qty, 0)
   const remaining = target - eaten
   const isToday = date === today
@@ -57,6 +62,16 @@ export default function Today({ profile, onOpenAccount, onOpenStats }: { profile
   return (
     <div className="px-4 pt-4">
       <CloudBanner onOpen={onOpenAccount} />
+      {showNudge && (
+        <div className="mb-3 flex items-center gap-2 rounded-2xl border border-orange-200 bg-orange-50 px-3 py-2 text-sm" role="status">
+          <span className="text-xl">⏰</span>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-orange-900">ยังออกกำลังไม่ครบเป้าวันนี้ — เหลืออีก {exGoal!.total - exGoal!.done} นาที</div>
+            <div className="truncate text-xs text-orange-800">{exGoal!.label}</div>
+          </div>
+          <button onClick={() => setAddingAct(true)} className="shrink-0 rounded-lg bg-orange-600 px-2.5 py-1.5 text-xs font-semibold text-white">บันทึก</button>
+        </div>
+      )}
       {/* ตัวเลือกวันที่ */}
       <div className="flex items-center justify-between">
         <button onClick={() => setDate(addDays(date, -1))} className="rounded-full px-3 py-1 text-2xl text-slate-500" aria-label="วันก่อนหน้า">‹</button>
@@ -287,4 +302,14 @@ function ExerciseGoal({ goal, burn, eatBack, isToday }: { goal: DayGoal; burn: n
       </div>
     </div>
   )
+}
+
+/** เวลาปัจจุบันที่อัปเดตทุกนาที (ใช้ตัดสินว่าเลยเวลาเตือนหรือยัง) */
+function useNow() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const iv = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(iv)
+  }, [])
+  return now
 }

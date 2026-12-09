@@ -9,6 +9,8 @@ import { DOW, LEVELS, WEEK_PLANS, dayGoal, typeOf, weekDates, type Level, type P
 import AddActivitySheet from './AddActivitySheet'
 import { useFollowToday, useToday } from '../lib/useToday'
 import ActivityList from './ActivityList'
+import { permission, reminderTimes, requestPermission, setReminderCfg, testNotification, useReminderCfg } from '../lib/reminder'
+import { isIOS, isStandalone } from '../lib/install'
 
 const matches = (plan: PlanDay, a: ActivityLog) => {
   const c = typeOf(a.type)?.cat
@@ -128,6 +130,8 @@ export default function Exercise({ profile }: { profile: Profile }) {
         </p>
       </section>
 
+      <ReminderSettings />
+
       {/* นับแคลเพิ่ม */}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <label className="flex items-center justify-between gap-3 text-sm">
@@ -188,5 +192,70 @@ function Mini({ label, value, unit }: { label: string; value: string; unit: stri
       <div className="text-lg font-bold leading-tight">{value}</div>
       <div className="text-[10px] text-slate-500">{unit}</div>
     </div>
+  )
+}
+
+function ReminderSettings() {
+  const c = useReminderCfg()
+  const [perm, setPerm] = useState(permission())
+  const [msg, setMsg] = useState<string | null>(null)
+  const iosNeedsInstall = isIOS() && !isStandalone()
+
+  async function toggle(on: boolean) {
+    setMsg(null)
+    setReminderCfg({ on })
+    if (on) {
+      const p = await requestPermission()
+      setPerm(p === 'unsupported' ? 'unsupported' : p)
+      if (p === 'denied') setMsg('เบราว์เซอร์ไม่อนุญาตแจ้งเตือน — เปิดได้ที่การตั้งค่าเว็บไซต์/แอปของเบราว์เซอร์ แล้วลองใหม่')
+      if (p === 'unsupported') setMsg(iosNeedsInstall
+        ? 'บน iPhone ต้องติดตั้งแอปก่อน: กดปุ่มแชร์ → “เพิ่มไปยังหน้าจอโฮม” แล้วเปิดจากไอคอน (iOS 16.4 ขึ้นไป)'
+        : 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน — ยังเห็นแถบเตือนในหน้าบันทึกได้')
+    }
+  }
+
+  return (
+    <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <label className="flex items-center justify-between gap-3">
+        <span className="font-semibold">⏰ แจ้งเตือนเมื่อยังออกกำลังไม่ครบเป้า</span>
+        <input type="checkbox" className="h-5 w-5 accent-emerald-600" checked={c.on} onChange={(e) => void toggle(e.target.checked)} aria-label="เปิดแจ้งเตือนออกกำลังกาย" />
+      </label>
+      <p className="mt-1 text-xs text-slate-500">เตือนเฉพาะวันที่มีเป้า (แผนปรับ หรือแผนรายสัปดาห์) และยังทำไม่ครบ · วันพักไม่เตือน</p>
+
+      <div className={`mt-3 space-y-2 text-sm ${c.on ? '' : 'opacity-50'}`}>
+        <label className="flex items-center justify-between gap-3">
+          <span>เตือนเวลา</span>
+          <input type="time" value={c.time} disabled={!c.on} onChange={(e) => e.target.value && setReminderCfg({ time: e.target.value })}
+            className="rounded-lg border border-slate-300 px-2 py-1" aria-label="เวลาแจ้งเตือน" />
+        </label>
+        <label className="flex items-center justify-between gap-3">
+          <span>เตือนซ้ำอีกครั้งหลัง 2 ชม. ถ้ายังไม่ครบ</span>
+          <input type="checkbox" className="h-5 w-5 accent-emerald-600" checked={c.repeat} disabled={!c.on} onChange={(e) => setReminderCfg({ repeat: e.target.checked })} />
+        </label>
+        {c.on && <p className="text-xs text-slate-500">จะเตือนเวลา {reminderTimes(c).join(' และ ')} น.</p>}
+      </div>
+
+      {c.on && perm === 'granted' && (
+        <button onClick={() => testNotification().catch(() => setMsg('ส่งแจ้งเตือนทดสอบไม่สำเร็จ'))}
+          className="mt-3 w-full rounded-xl border border-slate-300 py-2 text-sm text-slate-700">🔔 ทดสอบแจ้งเตือน</button>
+      )}
+      {msg && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{msg}</p>}
+      {c.on && perm !== 'granted' && !msg && (
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          ยังไม่ได้อนุญาตการแจ้งเตือน — จะเห็นเฉพาะแถบเตือนในหน้าบันทึก
+          <button onClick={() => void toggle(true)} className="ml-1 underline">ขออนุญาตอีกครั้ง</button>
+        </p>
+      )}
+
+      <details className="mt-2 text-[11px] text-slate-500">
+        <summary className="cursor-pointer">เตือนได้ตอนไหนบ้าง</summary>
+        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+          <li>แอปเปิดอยู่ หรือสลับไปแอปอื่นไม่นาน — เตือนตรงเวลา</li>
+          <li>Android ที่ติดตั้งแอปแล้ว — อาจเตือนได้แม้ปิดแอป แต่เบราว์เซอร์เป็นคนกำหนดรอบ อาจช้ากว่าเวลาที่ตั้ง</li>
+          <li>ปิดแอปสนิท (โดยเฉพาะ iPhone) — อาจไม่เตือน แต่เมื่อเปิดแอปหลังเวลาที่ตั้ง จะเห็นแถบ ⏰ ในหน้าบันทึกทันที</li>
+          <li>ตั้งค่านี้แยกตามเครื่อง</li>
+        </ul>
+      </details>
+    </section>
   )
 }
