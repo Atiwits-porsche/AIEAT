@@ -54,7 +54,7 @@ export function xLabelIdx(n: number, w: number) {
   return [...out]
 }
 
-export function Legend({ items }: { items: { label: string; color: string; kind: 'line' | 'dot' | 'rect' | 'dash' }[] }) {
+export function Legend({ items }: { items: { label: string; color: string; kind: 'line' | 'dot' | 'rect' | 'dash' | 'linedot' }[] }) {
   return (
     <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
       {items.map((it) => (
@@ -63,6 +63,7 @@ export function Legend({ items }: { items: { label: string; color: string; kind:
             {it.kind === 'line' && <line x1="1" x2="15" y1="5" y2="5" stroke={it.color} strokeWidth="2" strokeLinecap="round" />}
             {it.kind === 'dash' && <line x1="1" x2="15" y1="5" y2="5" stroke={it.color} strokeWidth="1.5" strokeDasharray="3 2" />}
             {it.kind === 'dot' && <circle cx="8" cy="5" r="3.5" fill={it.color} />}
+            {it.kind === 'linedot' && <><line x1="1" x2="15" y1="5" y2="5" stroke={it.color} strokeWidth="2" /><circle cx="8" cy="5" r="3.5" fill={it.color} stroke="#fff" strokeWidth="1" /></>}
             {it.kind === 'rect' && <rect x="3" y="0" width="10" height="10" rx="2" fill={it.color} />}
           </svg>
           {it.label}
@@ -188,6 +189,84 @@ export function WeightChart({ days, goal }: { days: DaySummary[]; goal: number }
             <TipRow color={C.s1} label="เฉลี่ย 7 วัน" value={hd.avg7 !== undefined ? `${fmt1(hd.avg7)} กก.` : '–'} />
             <TipRow color={C.s2} label="เช้า" value={hd.morning !== undefined ? `${fmt1(hd.morning)} กก.` : '–'} />
             <TipRow color={C.s3} label="เย็น" value={hd.evening !== undefined ? `${fmt1(hd.evening)} กก.` : '–'} />
+          </Tooltip>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export interface AmPm { date: string; morning?: number; evening?: number }
+
+/** น้ำหนักเช้า vs เย็น: จุดรายวัน + เส้นต่อเนื่อง (ลากข้ามวันที่ไม่ได้ชั่ง) + เส้นเชื่อมเช้า–เย็นของวันเดียวกัน */
+export function MorningEveningChart({ days, label }: { days: AmPm[]; label: (d: string, i: number) => string }) {
+  const [ref, W] = useWidth()
+  const [hover, setHover] = useState<number | null>(null)
+  const vals = days.flatMap((d) => [d.morning, d.evening]).filter((v): v is number => v !== undefined)
+  if (!vals.length) {
+    return <div ref={ref} className="py-8 text-center text-sm text-slate-400">ยังไม่ได้ชั่งน้ำหนักในช่วงนี้</div>
+  }
+  const h = 190
+  const lo0 = Math.min(...vals), hi0 = Math.max(...vals)
+  const pad = Math.max(0.3, (hi0 - lo0) * 0.15)
+  const lo = lo0 - pad, hi = hi0 + pad
+  const { ticks } = niceTicks(lo, hi, 4)
+  const n = days.length
+  const m = { l: 38, r: 12, t: 10, b: 24 }
+  const iw = W - m.l - m.r
+  const ih = h - m.t - m.b
+  const x = (i: number) => m.l + (n === 1 ? iw / 2 : (i * iw) / (n - 1))
+  const y = (v: number) => m.t + ih - ((v - lo) / (hi - lo)) * ih
+  const r = n > 14 ? 3 : 4.5
+  // ลากเส้นต่อเนื่องผ่านเฉพาะวันที่มีค่า (ไม่ขาดช่วงเมื่อข้ามวัน)
+  const path = (k: 'morning' | 'evening') =>
+    days.map((d, i) => [i, d[k]] as const).filter(([, v]) => v !== undefined)
+      .map(([i, v], j) => `${j ? 'L' : 'M'}${x(i).toFixed(1)},${y(v!).toFixed(1)}`).join('')
+  const labels = n <= 7 ? [...Array(n).keys()] : xLabelIdx(n, W)
+
+  function onMove(e: React.PointerEvent<SVGRectElement>) {
+    const px = e.clientX - e.currentTarget.getBoundingClientRect().left + m.l
+    const i = n === 1 ? 0 : Math.round(((px - m.l) / iw) * (n - 1))
+    setHover(Math.max(0, Math.min(n - 1, i)))
+  }
+  const hd = hover !== null ? days[hover] : null
+
+  return (
+    <div ref={ref} className="relative">
+      <Legend items={[{ label: 'เช้า', color: C.s2, kind: 'linedot' }, { label: 'เย็น', color: C.s1, kind: 'linedot' }]} />
+      <div className="relative">
+        <svg width={W} height={h} role="img" aria-label="กราฟน้ำหนักเช้าเทียบเย็น" className="block touch-pan-y">
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} stroke={C.grid} />
+              <text x={m.l - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize="10" fill={C.axis}>{t.toFixed(1)}</text>
+            </g>
+          ))}
+          {labels.map((i) => (
+            <text key={i} x={x(i)} y={h - 7} textAnchor={n > 7 && i === 0 ? 'start' : n > 7 && i === n - 1 ? 'end' : 'middle'} fontSize="10" fill={C.axis}>
+              {label(days[i].date, i)}
+            </text>
+          ))}
+          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={m.t} y2={m.t + ih} stroke={C.axis} strokeWidth="1" />}
+          {days.map((d, i) =>
+            d.morning !== undefined && d.evening !== undefined
+              ? <line key={`g${i}`} x1={x(i)} x2={x(i)} y1={y(d.morning)} y2={y(d.evening)} stroke={C.ref} strokeWidth="1.5" strokeDasharray="2 2" />
+              : null,
+          )}
+          <path d={path('morning')} fill="none" stroke={C.s2} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+          <path d={path('evening')} fill="none" stroke={C.s1} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+          {days.map((d, i) => d.evening !== undefined ? <circle key={`e${i}`} cx={x(i)} cy={y(d.evening)} r={r} fill={C.s1} stroke="#fff" strokeWidth="1.5" /> : null)}
+          {days.map((d, i) => d.morning !== undefined ? <circle key={`m${i}`} cx={x(i)} cy={y(d.morning)} r={r} fill={C.s2} stroke="#fff" strokeWidth="1.5" /> : null)}
+          <rect x={m.l} y={m.t} width={iw} height={ih} fill="transparent" onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} />
+        </svg>
+        {hd && (
+          <Tooltip x={x(hover!)} width={W}>
+            <div className="mb-0.5 text-slate-500">{shortDate(hd.date)}</div>
+            <TipRow color={C.s2} label="เช้า" value={hd.morning !== undefined ? `${fmt1(hd.morning)} กก.` : '–'} />
+            <TipRow color={C.s1} label="เย็น" value={hd.evening !== undefined ? `${fmt1(hd.evening)} กก.` : '–'} />
+            {hd.morning !== undefined && hd.evening !== undefined && (
+              <div className="mt-0.5 text-slate-500">ต่างกัน {hd.evening - hd.morning > 0 ? '+' : ''}{fmt1(hd.evening - hd.morning)} กก.</div>
+            )}
           </Tooltip>
         )}
       </div>

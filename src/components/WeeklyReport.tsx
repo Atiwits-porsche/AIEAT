@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Profile } from '../lib/db'
+import { db, type Profile, type WeightLog } from '../lib/db'
 import { fmt1, fmtInt } from '../lib/calc'
 import { addDays } from '../lib/date'
 import { weekStart } from '../lib/stats'
@@ -11,6 +11,7 @@ import { useFollowToday, useToday } from '../lib/useToday'
 import { gradeOf } from '../lib/quality'
 import { headlines, vfGoal, weekReport, type WeekDaySum, type WeekReport } from '../lib/weekly'
 import { useCustomIndex } from './Nutrition'
+import { MorningEveningChart } from './Charts'
 
 const HISTORY = 12
 const DOW = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']
@@ -87,6 +88,8 @@ export default function WeeklyReport({ profile }: { profile: Profile }) {
           sub={`คาร์ดิโอ (เป้า 150) · เวท ${r.strengthDays} วัน`} tone={r.cardioMin >= 150 && r.strengthDays >= 2 ? 'good' : 'warn'} />
       </div>
 
+      {weights && <WeightTrend weights={weights} start={r.start} today={today} />}
+
       {/* 7 วัน */}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="font-semibold">📅 รายวัน</h2>
@@ -161,6 +164,70 @@ export default function WeeklyReport({ profile }: { profile: Profile }) {
         <p className="mt-1 text-[10px] text-slate-400">คอลัมน์: แคลเฉลี่ย/วัน · วันที่อยู่ในเป้า · น้ำหนักเปลี่ยน (กก.)</p>
       </section>
     </div>
+  )
+}
+
+const SPANS = [1, 4] as const
+const SPAN_KEY = 'aieat.weeklyWeightSpan'
+
+/** น้ำหนักเช้าเทียบเย็น: จุด + เส้นต่อเนื่อง ของสัปดาห์ที่เลือก (หรือ 4 สัปดาห์ล่าสุดถึงสัปดาห์นั้น) */
+function WeightTrend({ weights, start, today }: { weights: WeightLog[]; start: string; today: string }) {
+  const [span, setSpanState] = useState<number>(() => {
+    try { return Number(localStorage.getItem(SPAN_KEY)) === 4 ? 4 : 1 } catch { return 1 }
+  })
+  const setSpan = (v: number) => { setSpanState(v); try { localStorage.setItem(SPAN_KEY, String(v)) } catch { /* ignore */ } }
+  const from = addDays(start, -7 * (span - 1))
+  const byDate = new Map(weights.map((w) => [w.date, w]))
+  const days = [...Array(7 * span).keys()].map((i) => {
+    const date = addDays(from, i)
+    const w = date <= today ? byDate.get(date) : undefined
+    return { date, morning: w?.morningKg || undefined, evening: w?.eveningKg || undefined }
+  })
+  const am = days.filter((d) => d.morning !== undefined)
+  const pm = days.filter((d) => d.evening !== undefined)
+  const both = days.filter((d) => d.morning !== undefined && d.evening !== undefined)
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
+  const gap = both.length ? mean(both.map((d) => d.evening! - d.morning!)) : undefined
+  const amChange = am.length >= 2 ? am[am.length - 1].morning! - am[0].morning! : undefined
+  const pmChange = pm.length >= 2 ? pm[pm.length - 1].evening! - pm[0].evening! : undefined
+  const ch = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt1(Math.abs(v))}`
+
+  return (
+    <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="น้ำหนักเช้าเทียบเย็น">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="font-semibold">⚖️ น้ำหนักเช้า vs เย็น</h2>
+        <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs" role="group" aria-label="ช่วงเวลา">
+          {SPANS.map((v) => (
+            <button key={v} onClick={() => setSpan(v)} aria-pressed={span === v}
+              className={`rounded-md px-2.5 py-1 ${span === v ? 'bg-white font-semibold text-slate-800 shadow-sm' : 'text-slate-500'}`}>
+              {v === 1 ? '1 สัปดาห์' : '4 สัปดาห์'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <MorningEveningChart days={days} label={(d, i) => (span === 1 ? `${DOW[i]} ${Number(d.slice(8))}` : sd(d))} />
+      {(am.length > 0 || pm.length > 0) && (
+        <div className="mt-2 grid grid-cols-2 gap-2 text-center text-xs">
+          <div className="rounded-xl bg-orange-50 px-2 py-1.5">
+            <div className="text-slate-500">เช้าเฉลี่ย ({am.length} วัน)</div>
+            <div className="text-base font-semibold text-orange-700">{am.length ? `${fmt1(mean(am.map((d) => d.morning!)))} กก.` : '–'}</div>
+            {amChange !== undefined && <div className={amChange <= 0 ? 'text-emerald-700' : 'text-red-600'}>{ch(amChange)} กก. ต้น→ท้ายช่วง</div>}
+          </div>
+          <div className="rounded-xl bg-blue-50 px-2 py-1.5">
+            <div className="text-slate-500">เย็นเฉลี่ย ({pm.length} วัน)</div>
+            <div className="text-base font-semibold text-blue-700">{pm.length ? `${fmt1(mean(pm.map((d) => d.evening!)))} กก.` : '–'}</div>
+            {pmChange !== undefined && <div className={pmChange <= 0 ? 'text-emerald-700' : 'text-red-600'}>{ch(pmChange)} กก. ต้น→ท้ายช่วง</div>}
+          </div>
+        </div>
+      )}
+      {gap !== undefined && (
+        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          💧 เย็น{gap >= 0 ? 'หนักกว่า' : 'เบากว่า'}เช้าเฉลี่ย <b>{fmt1(Math.abs(gap))} กก.</b> ({both.length} วันที่ชั่งทั้งสองเวลา)
+          {gap > 2 ? ' — ห่างมากกว่าปกติ อาจกินเค็ม/ดื่มน้ำมากช่วงเย็น' : gap >= 0 ? ' — ปกติ เป็นน้ำและอาหารในท้อง ไม่ใช่ไขมัน' : ''}
+        </p>
+      )}
+      <p className="mt-1 text-[10px] text-slate-400">ใช้น้ำหนักเช้า (หลังตื่น ก่อนกิน) ดูแนวโน้มจริง · เส้นประเชื่อมเช้า–เย็นของวันเดียวกัน · แตะกราฟเพื่อดูค่า</p>
+    </section>
   )
 }
 
