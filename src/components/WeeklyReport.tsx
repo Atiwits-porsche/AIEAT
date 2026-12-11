@@ -167,18 +167,23 @@ export default function WeeklyReport({ profile }: { profile: Profile }) {
   )
 }
 
-const SPANS = [1, 4] as const
+const SPANS = [1, 4, 0] as const // 0 = ทั้งหมด
 const SPAN_KEY = 'aieat.weeklyWeightSpan'
 
-/** น้ำหนักเช้าเทียบเย็น: จุด + เส้นต่อเนื่อง ของสัปดาห์ที่เลือก (หรือ 4 สัปดาห์ล่าสุดถึงสัปดาห์นั้น) */
+/** น้ำหนักเช้าเทียบเย็น: จุด + เส้นต่อเนื่อง ของสัปดาห์ที่เลือก, 4 สัปดาห์ถึงสัปดาห์นั้น หรือทุกค่าที่เคยบันทึก */
 function WeightTrend({ weights, start, today }: { weights: WeightLog[]; start: string; today: string }) {
   const [span, setSpanState] = useState<number>(() => {
-    try { return Number(localStorage.getItem(SPAN_KEY)) === 4 ? 4 : 1 } catch { return 1 }
+    try { const v = Number(localStorage.getItem(SPAN_KEY) ?? 1); return v === 4 || v === 0 ? v : 1 } catch { return 1 }
   })
   const setSpan = (v: number) => { setSpanState(v); try { localStorage.setItem(SPAN_KEY, String(v)) } catch { /* ignore */ } }
-  const from = addDays(start, -7 * (span - 1))
-  const byDate = new Map(weights.map((w) => [w.date, w]))
-  const days = [...Array(7 * span).keys()].map((i) => {
+  const byDate = new Map(weights.filter((w) => w.morningKg || w.eveningKg).map((w) => [w.date, w]))
+  const first = [...byDate.keys()].sort()[0]
+  const all = span === 0
+  const from = all ? (first ?? today) : addDays(start, -7 * (span - 1))
+  const to = all ? today : addDays(start, 6)
+  const count = Math.max(1, Math.round((new Date(to + 'T12:00').getTime() - new Date(from + 'T12:00').getTime()) / 864e5) + 1)
+  const long = count > 300
+  const days = [...Array(count).keys()].map((i) => {
     const date = addDays(from, i)
     const w = date <= today ? byDate.get(date) : undefined
     return { date, morning: w?.morningKg || undefined, evening: w?.eveningKg || undefined }
@@ -194,18 +199,17 @@ function WeightTrend({ weights, start, today }: { weights: WeightLog[]; start: s
 
   return (
     <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="น้ำหนักเช้าเทียบเย็น">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="font-semibold">⚖️ น้ำหนักเช้า vs เย็น</h2>
-        <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs" role="group" aria-label="ช่วงเวลา">
-          {SPANS.map((v) => (
-            <button key={v} onClick={() => setSpan(v)} aria-pressed={span === v}
-              className={`rounded-md px-2.5 py-1 ${span === v ? 'bg-white font-semibold text-slate-800 shadow-sm' : 'text-slate-500'}`}>
-              {v === 1 ? '1 สัปดาห์' : '4 สัปดาห์'}
-            </button>
-          ))}
-        </div>
+      <h2 className="font-semibold">⚖️ น้ำหนักเช้า vs เย็น</h2>
+      <div className="mb-2 mt-2 grid grid-cols-3 rounded-lg bg-slate-100 p-0.5 text-xs" role="group" aria-label="ช่วงเวลา">
+        {SPANS.map((v) => (
+          <button key={v} onClick={() => setSpan(v)} aria-pressed={span === v}
+            className={`whitespace-nowrap rounded-md px-2 py-1.5 ${span === v ? 'bg-white font-semibold text-slate-800 shadow-sm' : 'text-slate-500'}`}>
+            {v === 1 ? '1 สัปดาห์' : v === 4 ? '4 สัปดาห์' : 'ทั้งหมด'}
+          </button>
+        ))}
       </div>
-      <MorningEveningChart days={days} label={(d, i) => (span === 1 ? `${DOW[i]} ${Number(d.slice(8))}` : sd(d))} />
+      {all && first && <p className="mb-1 text-[11px] text-slate-500">ทุกค่าที่บันทึก: {fullDate(first)} – วันนี้ ({count.toLocaleString('th-TH')} วัน)</p>}
+      <MorningEveningChart days={days} label={(d, i) => (span === 1 ? `${DOW[i]} ${Number(d.slice(8))}` : long ? monthYear(d) : sd(d))} />
       {(am.length > 0 || pm.length > 0) && (
         <div className="mt-2 grid grid-cols-2 gap-2 text-center text-xs">
           <div className="rounded-xl bg-orange-50 px-2 py-1.5">
@@ -230,6 +234,9 @@ function WeightTrend({ weights, start, today }: { weights: WeightLog[]; start: s
     </section>
   )
 }
+
+const fullDate = (d: string) => new Date(d + 'T12:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })
+const monthYear = (d: string) => new Date(d + 'T12:00').toLocaleDateString('th-TH', { month: 'short', year: '2-digit' })
 
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtInt(Math.abs(n))}`
 const dayName = (d: string) => new Date(d + 'T12:00').toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short' })

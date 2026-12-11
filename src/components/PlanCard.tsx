@@ -207,7 +207,9 @@ function PlanChart({ plan, weights, today, slope, current }: {
     ? addDays(today, Math.ceil((current - plan.goal) / -slope))
     : undefined
   let to = plan.end > today ? plan.end : addDays(today, 14)
-  if (trendEnd && trendEnd > to) to = trendEnd < addDays(plan.end, 180) ? trendEnd : addDays(plan.end, 180)
+  // จำกัดความยาวแกน: ไม่เกิน 180 วันหลังวันจบแผนหรือวันนี้ (แล้วแต่อันไหนช้ากว่า) — กันกรณีแผนจบไปแล้ว
+  const cap = addDays(plan.end > today ? plan.end : today, 180)
+  if (trendEnd && trendEnd > to) to = trendEnd < cap ? trendEnd : cap
 
   const days = dateRange(from, to)
   const byDate = new Map(weights.map((w) => [w.date, w]))

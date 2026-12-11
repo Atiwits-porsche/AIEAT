@@ -217,7 +217,8 @@ export function MorningEveningChart({ days, label }: { days: AmPm[]; label: (d: 
   const ih = h - m.t - m.b
   const x = (i: number) => m.l + (n === 1 ? iw / 2 : (i * iw) / (n - 1))
   const y = (v: number) => m.t + ih - ((v - lo) / (hi - lo)) * ih
-  const r = n > 14 ? 3 : 4.5
+  const r = n > 120 ? 1.8 : n > 45 ? 2.5 : n > 14 ? 3 : 4.5
+  const thin = n > 45
   // ลากเส้นต่อเนื่องผ่านเฉพาะวันที่มีค่า (ไม่ขาดช่วงเมื่อข้ามวัน)
   const path = (k: 'morning' | 'evening') =>
     days.map((d, i) => [i, d[k]] as const).filter(([, v]) => v !== undefined)
@@ -250,13 +251,13 @@ export function MorningEveningChart({ days, label }: { days: AmPm[]; label: (d: 
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={m.t} y2={m.t + ih} stroke={C.axis} strokeWidth="1" />}
           {days.map((d, i) =>
             d.morning !== undefined && d.evening !== undefined
-              ? <line key={`g${i}`} x1={x(i)} x2={x(i)} y1={y(d.morning)} y2={y(d.evening)} stroke={C.ref} strokeWidth="1.5" strokeDasharray="2 2" />
+              ? <line key={`g${i}`} x1={x(i)} x2={x(i)} y1={y(d.morning)} y2={y(d.evening)} stroke={C.ref} strokeWidth={thin ? 0.75 : 1.5} strokeDasharray={thin ? undefined : '2 2'} opacity={thin ? 0.5 : 1} />
               : null,
           )}
-          <path d={path('morning')} fill="none" stroke={C.s2} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-          <path d={path('evening')} fill="none" stroke={C.s1} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-          {days.map((d, i) => d.evening !== undefined ? <circle key={`e${i}`} cx={x(i)} cy={y(d.evening)} r={r} fill={C.s1} stroke="#fff" strokeWidth="1.5" /> : null)}
-          {days.map((d, i) => d.morning !== undefined ? <circle key={`m${i}`} cx={x(i)} cy={y(d.morning)} r={r} fill={C.s2} stroke="#fff" strokeWidth="1.5" /> : null)}
+          <path d={path('morning')} fill="none" stroke={C.s2} strokeWidth={thin ? 1.5 : 2} strokeLinejoin="round" strokeLinecap="round" />
+          <path d={path('evening')} fill="none" stroke={C.s1} strokeWidth={thin ? 1.5 : 2} strokeLinejoin="round" strokeLinecap="round" />
+          {days.map((d, i) => d.evening !== undefined ? <circle key={`e${i}`} cx={x(i)} cy={y(d.evening)} r={r} fill={C.s1} stroke="#fff" strokeWidth={thin ? 0.5 : 1.5} /> : null)}
+          {days.map((d, i) => d.morning !== undefined ? <circle key={`m${i}`} cx={x(i)} cy={y(d.morning)} r={r} fill={C.s2} stroke="#fff" strokeWidth={thin ? 0.5 : 1.5} /> : null)}
           <rect x={m.l} y={m.t} width={iw} height={ih} fill="transparent" onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} />
         </svg>
         {hd && (
