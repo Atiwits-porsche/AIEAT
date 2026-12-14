@@ -9,6 +9,7 @@ import { DOW, LEVELS, WEEK_PLANS, dayGoal, typeOf, weekDates, type Level, type P
 import AddActivitySheet from './AddActivitySheet'
 import { useFollowToday, useToday } from '../lib/useToday'
 import ActivityList from './ActivityList'
+import ExerciseSummary from './ExerciseSummary'
 import { permission, reminderTimes, requestPermission, setReminderCfg, testNotification, useReminderCfg } from '../lib/reminder'
 import { isIOS, isStandalone } from '../lib/install'
 
@@ -28,12 +29,9 @@ export default function Exercise({ profile }: { profile: Profile }) {
   const plan = WEEK_PLANS[level]
   const dates = weekDates(ws)
   const week = useLiveQuery(() => db.activities.where('date').between(dates[0], dates[6], true, true).toArray(), [ws]) ?? []
+  const allActs = useLiveQuery(() => db.activities.toArray(), []) ?? []
   const history = useLiveQuery(() => db.activities.where('date').between(addDays(today, -29), today, true, true).reverse().sortBy('date'), [today]) ?? []
 
-  const aerobicMin = week.filter((a) => ['cardio', 'sport'].includes(typeOf(a.type)?.cat ?? '')).reduce((s, a) => s + a.minutes, 0)
-  const totalMin = week.reduce((s, a) => s + a.minutes, 0)
-  const kcal = week.reduce((s, a) => s + a.kcal, 0)
-  const strengthDays = new Set(week.filter((a) => typeOf(a.type)?.cat === 'strength').map((a) => a.date)).size
   const adj = profile.adjust && profile.adjust.walkMin > 0 ? profile.adjust : undefined
   const baseAerobic = Math.max(150, plan.filter((p) => p.cat === 'cardio').reduce((s, p) => s + p.minutes, 0))
   // แผนปรับ: เป้าคาร์ดิโอสัปดาห์ = ผลรวมเป้าคาร์ดิโอรายวัน (วันก่อนเริ่มแผนปรับใช้แผนปกติ)
@@ -41,8 +39,6 @@ export default function Exercise({ profile }: { profile: Profile }) {
     ? Math.max(baseAerobic, dates.reduce((s, d, i) => s + (dayGoal(profile, d, [])?.parts.find((x) => x.cat === 'cardio')?.minutes ?? (plan[i].cat === 'cardio' ? plan[i].minutes : 0)), 0))
     : baseAerobic
   const strengthTarget = plan.filter((p) => p.cat === 'strength').length
-  const activeDays = new Set(week.map((a) => a.date)).size
-  const isThisWeek = ws === weekStart(today)
 
   const byDate = new Map<string, ActivityLog[]>()
   for (const a of history) byDate.set(a.date, [...(byDate.get(a.date) ?? []), a])
@@ -54,25 +50,8 @@ export default function Exercise({ profile }: { profile: Profile }) {
         <button onClick={() => setAdding(true)} className="rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white">+ บันทึกกิจกรรม</button>
       </div>
 
-      {/* สรุปสัปดาห์ */}
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <button onClick={() => setWs(addDays(ws, -7))} className="px-2 text-xl text-slate-500" aria-label="สัปดาห์ก่อน">‹</button>
-          <div className="text-center">
-            <div className="font-semibold">{isThisWeek ? 'สัปดาห์นี้' : 'สัปดาห์'}</div>
-            <div className="text-xs text-slate-500">{formatThaiDate(dates[0])} – {formatThaiDate(dates[6])}</div>
-          </div>
-          <button onClick={() => setWs(addDays(ws, 7))} disabled={isThisWeek} className="px-2 text-xl text-slate-500 disabled:opacity-20" aria-label="สัปดาห์ถัดไป">›</button>
-        </div>
-        <Progress label="คาร์ดิโอ + กีฬา" value={aerobicMin} target={aerobicTarget} unit="นาที" />
-        {adj && <p className="-mt-1 mb-2 text-[11px] text-sky-700">🧭 รวมแผนปรับ: เดินเร็ว/คาร์ดิโอวันละ {adj.walkMin} นาที (~{fmtInt(adj.burn)} kcal/วัน)</p>}
-        <Progress label="เวท / สร้างกล้ามเนื้อ" value={strengthDays} target={strengthTarget} unit="วัน" />
-        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-          <Mini label="รวมทั้งหมด" value={`${totalMin}`} unit="นาที" />
-          <Mini label="เผาผลาญ" value={fmtInt(kcal)} unit="kcal" />
-          <Mini label="วันที่ขยับ" value={`${activeDays}/7`} unit="วัน" />
-        </div>
-      </section>
+      <ExerciseSummary acts={allActs} today={today} ws={ws} setWs={setWs} aerobicTarget={aerobicTarget}
+        strengthTarget={strengthTarget} baseAerobic={baseAerobic} adj={adj} />
 
       {/* แผนรายสัปดาห์ */}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -166,31 +145,6 @@ export default function Exercise({ profile }: { profile: Profile }) {
       </section>
 
       {adding && <AddActivitySheet date={today} profile={profile} onClose={() => setAdding(false)} />}
-    </div>
-  )
-}
-
-function Progress({ label, value, target, unit }: { label: string; value: number; target: number; unit: string }) {
-  const pct = Math.min(1, target ? value / target : 0)
-  return (
-    <div className="mt-2">
-      <div className="flex justify-between text-sm">
-        <span className="text-slate-600">{label}</span>
-        <span><b>{value}</b> / {target} {unit} {value >= target && '✅'}</span>
-      </div>
-      <div className="mt-1 h-2.5 rounded-full bg-slate-100">
-        <div className="h-2.5 rounded-full" style={{ width: `${pct * 100}%`, background: value >= target ? '#10b981' : '#2a78d6' }} />
-      </div>
-    </div>
-  )
-}
-
-function Mini({ label, value, unit }: { label: string; value: string; unit: string }) {
-  return (
-    <div className="rounded-xl bg-slate-50 py-2">
-      <div className="text-[11px] text-slate-500">{label}</div>
-      <div className="text-lg font-bold leading-tight">{value}</div>
-      <div className="text-[10px] text-slate-500">{unit}</div>
     </div>
   )
 }
