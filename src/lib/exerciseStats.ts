@@ -12,12 +12,14 @@ export const CAT_COLOR: Record<ActCat, string> = {
 export const catOf = (a: ActivityLog): ActCat => typeOf(a.type)?.cat ?? 'daily'
 const isAerobic = (a: ActivityLog) => ['cardio', 'sport'].includes(catOf(a))
 
-export interface TypeSum { key: string; name: string; icon: string; cat: ActCat; minutes: number; kcal: number; sessions: number }
+export interface TypeSum { key: string; name: string; icon: string; cat: ActCat; minutes: number; kcal: number; sessions: number; km: number }
 
 export interface ExSum {
   minutes: number
   kcal: number
   sessions: number
+  /** ระยะทางรวม (กม.) จากวิ่ง/เดินที่บันทึกระยะทาง */
+  km: number
   activeDays: number
   cardioMin: number
   strengthDays: number
@@ -33,16 +35,18 @@ export function sumActs(acts: ActivityLog[]): ExSum {
     byCat[c] += a.minutes
     const t = typeOf(a.type)
     const key = t?.key ?? a.name
-    const cur = types.get(key) ?? { key, name: t?.name ?? a.name, icon: t?.icon ?? '🏃', cat: c, minutes: 0, kcal: 0, sessions: 0 }
+    const cur = types.get(key) ?? { key, name: (t?.name ?? a.name).replace(/\s*\(~.*\)/, ''), icon: t?.icon ?? '🏃', cat: c, minutes: 0, kcal: 0, sessions: 0, km: 0 }
     cur.minutes += a.minutes
     cur.kcal += a.kcal
     cur.sessions++
+    cur.km += a.km ?? 0
     types.set(key, cur)
   }
   return {
     minutes: acts.reduce((s, a) => s + a.minutes, 0),
     kcal: acts.reduce((s, a) => s + a.kcal, 0),
     sessions: acts.length,
+    km: acts.reduce((s, a) => s + (a.km ?? 0), 0),
     activeDays: new Set(acts.map((a) => a.date)).size,
     cardioMin: acts.filter(isAerobic).reduce((s, a) => s + a.minutes, 0),
     strengthDays: new Set(acts.filter((a) => catOf(a) === 'strength').map((a) => a.date)).size,

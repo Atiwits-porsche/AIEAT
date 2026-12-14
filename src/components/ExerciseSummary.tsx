@@ -3,7 +3,7 @@ import type { ActivityLog, PlanAdjust } from '../lib/db'
 import { fmtInt } from '../lib/calc'
 import { addDays, formatThaiDate } from '../lib/date'
 import { weekStart } from '../lib/stats'
-import { CAT_LABEL, type ActCat } from '../lib/exercise'
+import { CAT_LABEL, DISTANCE_TYPES, fmtClock, type ActCat } from '../lib/exercise'
 import { CATS, CAT_COLOR, addMonths, between, catOf, finishedWeeks, monthEnd, monthStart, streaks, sumActs, weekMet, type ExSum } from '../lib/exerciseStats'
 
 type View = 'week' | 'month' | 'all'
@@ -18,6 +18,12 @@ const range = (from: string, to: string) => [...Array(Math.max(0, days(from, to)
 const monthName = (d: string, year = true) => new Date(d + 'T12:00').toLocaleDateString('th-TH', { month: year ? 'long' : 'short', ...(year ? { year: 'numeric' } : { year: '2-digit' }) })
 const short = (d: string) => new Date(d + 'T12:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
 export const fmtMin = (m: number) => (m < 60 ? `${m} นาที` : `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ''}`)
+const fmtKm = (k: number) => (Math.round(k * 10) / 10).toLocaleString('th-TH')
+const kmBy = (acts: ActivityLog[], gait: 'run' | 'walk') => acts.filter((a) => a.km && DISTANCE_TYPES[a.type]?.gait === gait).reduce((s, a) => s + a.km!, 0)
+const bestPace = (acts: ActivityLog[]) => {
+  const ps = acts.filter((a) => a.km && a.paceSec && DISTANCE_TYPES[a.type]?.gait === 'run').map((a) => a.paceSec!)
+  return ps.length ? fmtClock(Math.min(...ps)) : undefined
+}
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${fmtInt(Math.abs(n))}`
 
 export default function ExerciseSummary({ acts, today, ws, setWs, aerobicTarget, strengthTarget, baseAerobic, adj }: {
@@ -143,6 +149,12 @@ export default function ExerciseSummary({ acts, today, ws, setWs, aerobicTarget,
         <Tile label="วันที่ขยับ" value={`${s.activeDays}/${span}`} unit={`วัน (${span ? Math.round((s.activeDays / span) * 100) : 0}%)`} />
         <Tile label="จำนวนครั้ง" value={String(s.sessions)} unit={`ครั้ง · เวท ${s.strengthDays} วัน`} />
       </div>
+      {s.km > 0 && (
+        <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-900">
+          📏 ระยะวิ่ง/เดินที่บันทึก <b>{fmtKm(s.km)} กม.</b>{kmBy(inRange, 'run') > 0 && kmBy(inRange, 'walk') > 0 ? ` (วิ่ง ${fmtKm(kmBy(inRange, 'run'))} · เดิน ${fmtKm(kmBy(inRange, 'walk'))})` : ''}
+          {bestPace(inRange) && ` · pace วิ่งดีสุด ${bestPace(inRange)}/กม.`}
+        </p>
+      )}
       {prev && (prev.minutes > 0 || s.minutes > 0) && (
         <p className={`mt-2 rounded-xl px-3 py-2 text-xs ${s.minutes >= prev.minutes ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
           {s.minutes >= prev.minutes ? '📈' : '📉'} เทียบ{ongoing ? 'ช่วงเดียวกันของ' : ''}{view === 'week' ? 'สัปดาห์' : 'เดือน'}ก่อน{ongoing ? ` (${span} วันแรก)` : ''}: เวลา {signed(s.minutes - prev.minutes)} นาที · เผาผลาญ {signed(s.kcal - prev.kcal)} kcal · ขยับ {signed(s.activeDays - prev.activeDays)} วัน
@@ -231,7 +243,7 @@ function TopTypes({ s, limit }: { s: ExSum; limit: number }) {
           <li key={t.key} className="text-sm">
             <div className="flex items-baseline justify-between gap-2">
               <span className="min-w-0 truncate">{t.icon} {t.name} <span className="text-xs text-slate-400">× {t.sessions}</span></span>
-              <span className="shrink-0 text-xs text-slate-600">{fmtMin(t.minutes)} · {fmtInt(t.kcal)} kcal</span>
+              <span className="shrink-0 text-xs text-slate-600">{t.km ? `${fmtKm(t.km)} กม. · ` : ''}{fmtMin(t.minutes)} · {fmtInt(t.kcal)} kcal</span>
             </div>
             <div className="mt-0.5 h-1.5 rounded-full bg-slate-100">
               <div className="h-1.5 rounded-full" style={{ width: `${(t.minutes / max) * 100}%`, background: CAT_COLOR[t.cat] }} />

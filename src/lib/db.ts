@@ -108,6 +108,10 @@ export interface ActivityLog {
   name: string
   minutes: number
   kcal: number
+  /** ระยะทาง (กม.) สำหรับวิ่ง/เดินที่บันทึกแบบระยะทาง + pace */
+  km?: number
+  /** pace วินาทีต่อ กม. */
+  paceSec?: number
   createdAt: number
 }
 

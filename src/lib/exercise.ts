@@ -43,6 +43,51 @@ export const CAT_LABEL: Record<ActCat, string> = {
 /** kcal = MET × 3.5 × น้ำหนัก(กก.) ÷ 200 × นาที */
 export const estimateKcal = (met: number, weightKg: number, minutes: number) => Math.round((met * 3.5 * weightKg / 200) * minutes)
 
+// ---------- วิ่ง/เดิน แบบระยะทาง + pace ----------
+// MET ตามความเร็ว (กม./ชม.) จาก Compendium of Physical Activities 2011 — ระหว่างจุดใช้การประมาณเชิงเส้น
+const RUN_MET: [number, number][] = [
+  [6.4, 6], [8, 8.3], [8.4, 9], [9.7, 9.8], [10.8, 10.5], [11.3, 11], [12.1, 11.5], [12.9, 11.8],
+  [13.8, 12.3], [14.5, 12.8], [16.1, 14.5], [17.7, 16], [19.3, 19], [20.9, 19.8], [22.5, 23],
+]
+const WALK_MET: [number, number][] = [[3.2, 2.8], [4, 3], [4.8, 3.5], [5.6, 4.3], [6.4, 5], [7.2, 7], [8, 8.3]]
+
+export type Gait = 'run' | 'walk'
+/** กิจกรรมที่บันทึกเป็นระยะทาง + pace ได้ */
+export const DISTANCE_TYPES: Record<string, { gait: Gait; label: string }> = {
+  run: { gait: 'run', label: 'วิ่ง' },
+  jog: { gait: 'run', label: 'วิ่งเหยาะ' },
+  brisk: { gait: 'walk', label: 'เดินเร็ว' },
+  walk: { gait: 'walk', label: 'เดิน' },
+}
+
+export function metAtSpeed(gait: Gait, kmh: number) {
+  const t = gait === 'run' ? RUN_MET : WALK_MET
+  if (kmh <= t[0][0]) return t[0][1]
+  for (let i = 1; i < t.length; i++) {
+    const [x1, y1] = t[i], [x0, y0] = t[i - 1]
+    if (kmh <= x1) return Math.round((y0 + ((kmh - x0) / (x1 - x0)) * (y1 - y0)) * 10) / 10
+  }
+  return t[t.length - 1][1]
+}
+
+/** "7:30" → 450 วินาที, "7.5" → 450, "1:05:20" → 3920 */
+export function parseClock(s: string): number | undefined {
+  const t = s.trim().replace(/[.,](?=\d{2}$)/, ':')
+  if (!t) return undefined
+  if (/^\d+(\.\d+)?$/.test(t)) return Math.round(Number(t) * 60)
+  const parts = t.split(':').map(Number)
+  if (parts.some((n) => !Number.isFinite(n) || n < 0) || parts.length > 3) return undefined
+  const [a, b, c] = parts
+  if (parts.length === 2) return b < 60 ? a * 60 + b : undefined
+  return b < 60 && c < 60 ? a * 3600 + b * 60 + c : undefined
+}
+
+export function fmtClock(sec: number) {
+  const r = Math.round(sec)
+  const h = Math.floor(r / 3600), m = Math.floor((r % 3600) / 60), s = r % 60
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
+}
+
 export type Level = 'beginner' | 'intermediate' | 'advanced'
 export interface PlanDay { cat: ActCat | 'rest'; label: string; minutes: number }
 
